@@ -2,3 +2,4 @@
 logs/flight_*.csv
 logs/flight_*.png
 logs/_test_stage4/
+__pycache__/

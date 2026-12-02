@@ -1,9 +1,0 @@
-  zero : servo [0. 0. 0. 0.]  physics link angle from zero [0. 0. 0. 0.]
-  plus : servo [ 20. -20.  20.  20.]  physics link angle from zero [20. 20. 20. 20.]
-OK   physics: links turned (plus) [20. 20. 20. 20.]
-  minus: servo [-20.  20. -20. -20.]  physics link angle from zero [20. 20. 20. 20.]
-OK   physics: links turned (minus) [20. 20. 20. 20.]
-FAIL picture changes when the surfaces move (aileron camera) changed pixels: + 0, - 0
-FAIL picture changes when the surfaces move (tail camera) changed pixels: + 4, - 3
-
-RESULT: FAILED: ['picture changes when the surfaces move (aileron camera)', 'picture changes when the surfaces move (tail camera)']
