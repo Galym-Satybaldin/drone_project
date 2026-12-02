@@ -1,0 +1,9 @@
+== after: cruise_speed in CONFIG 18.0 m/s; stall 15.34 m/s (wing CL max 1.49 at 12.8 deg)
+  18 m/s: drag 12.1 N, L/D 11.7, throttle 65%, elevator -0.7 deg | best L/D 11.8 at 18.5 m/s | full-throttle level speed 30.0 m/s
+  transition: lift motors may stop above 17.0 m/s
+== AUTO take-off -> PLANE
+  lift motors off at airspeed 22.1 m/s, t = 49.7 s
+  15 s after the lift motors stopped: blade angle to the boom (deg) [-0.2  0.3 -0.2  0.3]; panel: PLANE
+== PLANE, full throttle for 60 s
+  after 60 s: airspeed 30.0 m/s, throttle 100%, height change +0.0 m, panel: PLANE
+DONE

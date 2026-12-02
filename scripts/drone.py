@@ -53,13 +53,26 @@ _DRONE_SIM_CONFIG = {
     "plate_drag": 1.2,             # [E] drag coefficient of a wing / fin when the air hits it from the side
     # drag coefficient * area, m2: along the nose, sideways, up/down. Fuselage, booms, legs, stopped lift
     # propellers. The wing and tail have their own drag below (Stage 1 used 0.08 for the nose direction)
-    "body_cda": (0.035, 0.25, 0.10),
+    # STAGE 4.4: along the nose 0.016 [E] (was 0.035): slim VT240 fuselage + booms + motor pods + legs + parked props.
+    # It gives best lift/drag (11.8) near the VT240 economical cruise 18 m/s
+    "body_cda": (0.016, 0.25, 0.10),
     "rotor_drag": 0.36,            # N per m/s for each lift propeller at hover thrust
+    # STAGE 4.4: stopped lift propellers park ALONG their booms (blades front-to-back), like the real VT240
+    "prop_parking": {
+        "enabled": True,
+        "gain": 4.0,               # 1/s: rotation speed = gain x angle error (smooth stop at the aligned angle)
+        "max_rate": 90.0,          # deg/s
+        "unparked_cda": 0.006,     # [E] m2 extra drag of ONE stopped propeller standing across the airflow.
+                                   #     Parked (along the boom) = 0. body_cda above already has the parked propellers
+    },
 
     # ---------- STAGE 2: plane mode.  [M] = measured from the 3D model (scripts/measure_geometry.py)
     #                                  [T] = calculated from the measured shape (thin-airfoil theory)
     #                                  [E] = ESTIMATE: replace it with your real value
-    "cruise_speed": 22.0,          # [E] m/s
+    # STAGE 4.4: CUAV Raefly VT240 Pro, official specs [M]: span 2438 mm, max speed 30 m/s, economical cruise 18 m/s,
+    #            stall 14.5 m/s at 13 kg (= 15.3 m/s at 14.5 kg), ArduPilot QuadPlane
+    "cruise_speed": 18.0,          # [M] m/s, VT240 economical cruise
+    "max_airspeed": 30.0,          # [M] m/s, VT240 max speed. Plane mode lifts the nose above it (overspeed protection)
     "wing": {
         "span": 2.432,             # [M] m
         "area": 0.662,             # [M] m2 (with the part inside the fuselage)
@@ -80,14 +93,15 @@ _DRONE_SIM_CONFIG = {
             (1.210, -0.027, 0.142, 0.094, -2.03, -5.33, -0.145)),
         "dihedral": 1.2,           # [M] deg
         "camber_factor": 0.9,      # [E] real air gives a bit less camber effect than the theory
-        "cl_max": 1.3, "cl_min": -0.8,     # [E] section stall limits
+        "cl_max": 1.5, "cl_min": -0.8,     # [M-fit] STAGE 4.4: 1.5 gives the VT240 stall speed (14.5 m/s at 13 kg,
+                                           #     15.3 m/s at 14.5 kg). Was 1.3 [E] (16.5 m/s)
         "cd0": 0.014,              # [E] airfoil drag
         "oswald": 0.8,             # [E] span efficiency (lift-induced drag)
     },
     "tail": {                      # horizontal tail with the elevator
         "area": 0.1227, "span": 0.730, "x": -0.709, "z": 0.143,   # [M] x, z = quarter chord
         "zero_lift_line": 3.64,    # [M+T] deg, leading edge up (as drawn in the CAD model)
-        "rigging": -2.8,           # [E] STAGE 4.3: tail incidence change, deg (- = leading edge down). Set the real
+        "rigging": -3.5,           # [E] STAGE 4.3/4.4 (elevator about -0.7 deg at 18 m/s cruise): tail incidence change, deg (- = leading edge down). Set the real
                                    #     aircraft the same way, so the elevator is near 0 in cruise
         "cl_max": 1.0, "cd0": 0.014,       # [E]
         "downwash_factor": 0.9,    # [E] 1 = full theory: 2 CL / (pi AR)
@@ -115,8 +129,8 @@ _DRONE_SIM_CONFIG = {
         "static_thrust": 80.0,     # [E] N at full throttle, standing still (sets the max rpm)
         "diameter": 0.513,         # [M] m
         "ct0": 0.11,               # [E] static thrust coefficient
-        "j0": 0.95,                # [E] advance ratio of zero thrust. 0.95 = cruise propeller, pitch about 0.30 m (20x12).
-                                   #     The CAD propeller (pitch about 0.20 m, j0 about 0.6) would need about 85% to cruise
+        "j0": 0.72,                # [M-fit] advance ratio of zero thrust. STAGE 4.4: 0.72 makes full throttle level flight
+                                   #     = 30 m/s (VT240 max speed). About a 20x10 propeller (pitch 0.25 m)
         "torque_per_thrust": 0.02, # [E] m
         "time_constant": 0.10,     # [E] s
         "throttle_speed": 0.25,    # Page Up / Page Down: change per second (1 = full throttle)
@@ -125,7 +139,10 @@ _DRONE_SIM_CONFIG = {
         "max_bank": 35.0,          # joystick left/right at the edge, deg
         "max_pitch": 12.0,         # joystick up/down at the edge, deg from the cruise pitch
         "joystick_up_is_nose_up": True,    # False = like an aircraft stick (push forward = nose down)
-        "max_alpha": 7.0,          # stall protection lowers the nose above this angle of attack, deg
+        "max_alpha": None,         # stall protection lowers the nose above this angle of attack, deg.
+                                   # None = stall angle - "stall_margin" (STAGE 4.4: cruise at 18 m/s needs a higher angle)
+        "stall_margin": 2.5,       # deg
+        "gain_speed": 22.0,        # m/s: the surface gains below were tuned at this speed (more movement when slower)
         "angle": (3.0, 2.5),       # roll, pitch: angle error -> rotation speed
         "rate": (0.10, 0.25, 0.80),        # roll, pitch, yaw: rotation speed error -> surface angle
         "int": (0.10, 0.50),       # roll, pitch
@@ -142,7 +159,8 @@ _DRONE_SIM_CONFIG = {
     "transition": {
         "stall_speed": None,       # m/s. None = the value calculated from the wing (printed in the Console)
         "blend_start": None,       # m/s: the wing starts to help. None = 0.6 x stall speed
-        "full_plane_speed": None,  # m/s: lift motors can stop. None = 1.2 x stall speed (at most cruise - 1)
+        "full_plane_speed": 17.0,  # [E] m/s: lift motors may stop only above this airspeed (stall 15.3 m/s + margin).
+                                   #     None = 1.2 x stall speed (at most cruise - 1)
         "altitude": 160.0,         # AUTO climbs to this height first (the tallest building is 148.3 m)
         "min_alt": 30.0,           # PLANE button in hover: climbs to this height first if lower
         "climb_speed": 4.0,        # m/s, automatic climb
@@ -348,6 +366,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def reset(self):
             self.cmd, self.thrust = np.zeros(4), np.zeros(4)
             self.saturated = False
+            self.across = np.zeros(4)        # STAGE 4.4: sin^2 of the blade angle to the boom (1 = across, 0 = parked)
 
         def start_hover(self):
             self.cmd, self.thrust = self.trim.copy(), self.trim.copy()
@@ -400,6 +419,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             flat = np.array([v_body[0], v_body[1], 0.0])
             spin = np.sqrt(np.maximum(self.motors.thrust, 0.0) / self.motors.hover)    # propeller speed, 1 = hover
             forces = [(-CFG["rotor_drag"] * w * flat, q) for w, q in zip(spin, self.motors.pos)]
+            # STAGE 4.4: a stopped propeller across the airflow has more drag than a parked one
+            stop = np.clip(1.0 - 5.0 * spin, 0.0, 1.0)
+            k = 0.5 * CFG["air_density"] * CFG["prop_parking"]["unparked_cda"] * float(np.linalg.norm(flat))
+            forces += [(-k * c * s * flat, q) for c, s, q in zip(self.motors.across, stop, self.motors.pos)]
             return [(body, self.com)] + forces, np.zeros(3)
 
     class Pusher:
@@ -777,6 +800,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def __init__(self, motors, pusher, servos, trim, zero_lift):
             self.motors, self.pusher, self.servos, self.trim = motors, pusher, servos, trim
             self.zero_lift = zero_lift       # angle of attack with no lift
+            self.max_alpha = math.radians(8.0)   # set from the wing after it is built (STAGE 4.4)
             self.reset()
 
         def reset(self):
@@ -784,6 +808,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.int = np.zeros(2)
             self.int_h = 0.0                 # STAGE 4.3: altitude hold integrator, rad of pitch
             self.att_cmd = None              # (bank, pitch) deg the autopilot is asked for (flight log)
+            self.overspeed = False
             self.bank = self.pitch = 0.0
             self.protect = False
 
@@ -818,7 +843,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             b = float(np.clip(roll, -1.0, 1.0))
             # STAGE 4.3: angle of attack that gives lift = weight at THIS speed and bank (less when faster)
             a_need = self.zero_lift + (self.trim["alpha"] - self.zero_lift) * (CFG["cruise_speed"] / V) ** 2 / math.cos(b)
-            a_need = min(a_need, math.radians(c["max_alpha"]))
+            a_need = min(a_need, self.max_alpha)
             h, vz = float(st["p"][2]), float(st["v"][2])
             if abs(sy) < 0.02 and abs(self.pitch) < math.radians(0.5):   # joystick centred: hold the altitude
                 k = c["alt_hold"]
@@ -832,10 +857,14 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             else:                            # joystick up / down: nose up / down from level flight
                 self.hold_z = None
                 want = a_need + self.pitch
-            over = alpha - math.radians(c["max_alpha"])
+            over = alpha - self.max_alpha
             self.protect = over > 0
             if self.protect:                                            # stall protection
                 want = min(want, pitch - 1.5 * over)
+            fast = float(vb[0]) - CFG["max_airspeed"]                   # STAGE 4.4: overspeed protection
+            self.overspeed = fast > 0
+            if self.overspeed:
+                want = max(want, pitch + 0.03 * fast)
             self.att_cmd = (math.degrees(self.bank), math.degrees(want))
 
             # ---- angles -> rotation speeds (+ the rotation of a clean turn)
@@ -846,7 +875,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             e = w - om
 
             # ---- rotation speeds -> surfaces. Less movement at high speed: the air force grows with V^2
-            k = CFG["cruise_speed"] / V
+            k = c["gain_speed"] / V
             k2 = float(np.clip(k * k, 0.3, 2.5))
             if np.max(np.abs(self.servos.cmd)) < 0.98 * self.servos.max:
                 self.int = np.clip(self.int + np.array(c["int"]) * e[:2] * dt, -0.25, 0.25)
@@ -968,6 +997,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 if self.t_lift > 0.5:
                     self.phase, self.t = "FADE", 0.0
             elif self.phase == "FADE":
+                if V < self.v1 - 0.5:        # STAGE 4.4: too slow for the wing alone: lift motors back on
+                    self.phase, self.t, self.t_lift = "FORWARD", 0.0, 0.0
+                    self.pusher.throttle = self.thr
+                    return
                 k = max(0.0, 1.0 - self.t / c["fade_time"])
                 self.motors.cmd = self.motors.cmd * k
                 self.mode = f"AUTO: LIFT MOTORS OFF {100 * k:.0f}%"
@@ -992,7 +1025,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                    "x_m", "y_m", "z_m", "altitude_m", "climb_mps", "airspeed_mps", "ground_speed_mps",
                    "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg", "roll_cmd_deg", "pitch_cmd_deg",
                    "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
-                   "pusher_throttle_pct", "pusher_thrust_N",
+                   "pusher_throttle_pct", "pusher_thrust_N", "lift_props_park_err_deg",
                    "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg")
 
         def __init__(self):
@@ -1040,6 +1073,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     f"{t['roll']:.2f},{t['pitch']:.2f},{t['yaw']:.2f},{aoa},{cmd},"
                     "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["thrust"])
                     + f"{100 * t['throttle']:.1f},{t['push']:.2f},"
+                    + ("" if t.get("park") is None else f"{float(np.max(np.abs(t['park']))):.1f}") + ","
                     "{:.2f},{:.2f},{:.2f},{:.2f}\n".format(*t["surf"]))
                 self.n += 1
                 if len(self.rows) >= self.c["rate_hz"]:      # about once per second
@@ -1099,6 +1133,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.tel, self.bars, self.tel_labels = None, {}, {}
             self.rec, self.rec_label = FlightLog(), None   # STAGE 4
             self.surf_test = None            # STAGE 4.3: time in the surface test (None = off)
+            self.props = None                # STAGE 4.4: lift propeller data for parking
+            self.parking, self.park_sent, self.park_err = False, None, None
             self.spin_sent = None
             self.swing_to = 0.0
             self.swing = 0.0
@@ -1219,6 +1255,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             zero = float(np.interp(0.0, cls[:top], sweep[:top]))
             hover = HoverController(self.motors, m_sum, J, self.pusher, self.servos)
             plane = PlaneController(self.motors, self.pusher, self.servos, self.trim, zero)
+            pc = CFG["plane_control"]
+            plane.max_alpha = math.radians(pc["max_alpha"] if pc["max_alpha"] is not None
+                                           else self.alpha_stall - pc["stall_margin"])
             tc = CFG["transition"]
             vs = tc["stall_speed"] or self.v_stall
             v1 = tc["full_plane_speed"] or min(1.2 * vs, CFG["cruise_speed"] - 1.0)
@@ -1260,6 +1299,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                                       (dr.CreateMaxForceAttr, 2.0), (dr.CreateTargetPositionAttr, 0.0)):
                             at(x)
             self.spin_sent = self.surf_sent = None
+            if stopped:
+                self.props = self.measure_props(st, M0)
             if stopped:
                 cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
                 r = cache.ComputeWorldBound(d).ComputeAlignedRange()
@@ -1485,6 +1526,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.twist(R @ torque, cw)
 
             self.ticks += 1
+            self.park_props(R)
             if self.ticks % 3 == 0:
                 self.spin_props()
             self.move_surfaces()
@@ -1496,6 +1538,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             alpha=math.degrees(math.atan2(-vb[2], vb[0])) if air > 3.0 else None,
                             throttle=self.pusher.throttle, push=self.pusher.thrust, stall=self.aero.stall,
                             protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle),
+                            overspeed=getattr(self.ctrl, "overspeed", False),
+                            park=None if self.park_err is None else self.park_err.copy(),
                             att_cmd=getattr(self.ctrl, "att_cmd", None))
             self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
 
@@ -1542,16 +1586,84 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.servos.cmd = a * np.array(mask, float)
             return f"   TEST: {name} {math.degrees(a):+.0f} deg"
 
+        # ======================= STAGE 4.4: PROPELLER PARKING =======================
+        def measure_props(self, st, M0):
+            """Blade direction of each lift propeller at rest (from the 3D mesh) and the rest pose of its link."""
+            try:
+                inv, xc, out = M0.GetInverse(), UsdGeom.XformCache(), []
+                for n in self.motors.names:
+                    link = CFG["motors"][n][0]
+                    prim = st.GetPrimAtPath(f"{BASE}/{link}")
+                    pts = []
+                    for q in Usd.PrimRange(prim, Usd.TraverseInstanceProxies()):
+                        if q.IsA(UsdGeom.Mesh):
+                            P = np.array(UsdGeom.Mesh(q).GetPointsAttr().Get(), float)
+                            M = np.array(xc.GetLocalToWorldTransform(q) * inv)
+                            pts.append((np.c_[P, np.ones(len(P))] @ M)[:, :2])
+                    P = np.vstack(pts)
+                    P -= P.mean(0)
+                    ev = np.linalg.eigh(P.T @ P)[1][:, -1]                  # long direction of the blades
+                    rest = np.array(xc.GetLocalToWorldTransform(prim) * inv)[:3, :3].T
+                    out.append(dict(path=f"{BASE}/{link}", joint=f"{link}_joint", rest=rest,
+                                    blade0=math.degrees(math.atan2(ev[1], ev[0]))))
+                print("[DRONE] lift propellers at rest: blade angle to the boom (deg) "
+                      + ", ".join(f"{n} {((p['blade0'] + 90) % 180) - 90:+.0f}" for n, p in zip(self.motors.names, out)))
+                return out
+            except Exception as e:
+                print("[DRONE] propeller parking off: blades not measured:", repr(e))
+                return None
+
+        @staticmethod
+        def link_rot(path):
+            t = get_physx_interface().get_rigidbody_transformation(path)
+            if not t.get("ret_val"):
+                return None
+            x, y, z, w = [float(v) for v in t["rotation"]]
+            return np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)], [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                             [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+
+        def park_props(self, R):
+            """Lift motors stopped: turn each propeller slowly to the nearest angle along its boom, then hold it.
+            The joint axes are +Z of the body, so + joint speed = + blade angle."""
+            c = CFG["prop_parking"]
+            m = self.motors
+            stopped = float(np.max(m.cmd)) == 0.0 and float(np.max(m.thrust)) < 0.3
+            if not (stopped and c["enabled"] and self.props):
+                if self.parking:             # motors start again: spin_props takes the propellers back
+                    self.parking, self.park_sent, self.spin_sent = False, None, None
+                self.park_err = None
+                return
+            if not self.parking:
+                self.parking, self.spin_sent = True, None
+            err, vel = [], []
+            for p in self.props:
+                Rl = self.link_rot(p["path"])
+                if Rl is None:
+                    return
+                q = R.T @ Rl @ p["rest"].T                                  # turn of the link since rest, body axes
+                blade = p["blade0"] + math.degrees(math.atan2(q[1, 0], q[0, 0]))
+                e = ((blade + 90.0) % 180.0) - 90.0                          # 0 = along the boom (front-to-back)
+                err.append(e)
+                vel.append(0.0 if abs(e) < 0.3 else float(np.clip(-c["gain"] * e, -c["max_rate"], c["max_rate"])))
+            self.park_err = np.array(err)
+            m.across = np.sin(np.radians(self.park_err)) ** 2
+            vel = np.array(vel)
+            if self.park_sent is None or np.max(np.abs(vel - self.park_sent)) > 0.5:
+                self.park_sent = vel
+                self.set_drives([p["joint"][:-6] for p in self.props], "drive:angular:physics:targetVelocity", vel)
+
         def spin_props(self):
             """Visual propeller speed, proportional to thrust (joint velocity drives)."""
             vis = CFG["prop_visual_rev_per_s"] * 360.0
             w = np.append(self.motors.spin * self.motors.thrust / self.motors.max,
                           CFG["pusher"]["spin"] * self.pusher.power) * vis
-            if self.spin_sent is not None and np.max(np.abs(w - self.spin_sent)) < 10.0:
+            if self.parking:                 # STAGE 4.4: lift propellers are parked: only the pusher spins
+                w = w[4:]
+            if self.spin_sent is not None and len(self.spin_sent) == len(w) and np.max(np.abs(w - self.spin_sent)) < 10.0:
                 return
             self.spin_sent = w
             links = [CFG["motors"][n][0] for n in self.motors.names] + [CFG["pusher"]["link"]]
-            self.set_drives(links, "drive:angular:physics:targetVelocity", w)
+            self.set_drives(links[-len(w):], "drive:angular:physics:targetVelocity", w)
 
         def move_surfaces(self):
             """The visible ailerons, elevator and rudder follow the servo angles."""
@@ -1584,7 +1696,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                        f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
                 if self.flight_mode in ("PLANE", "AUTO") and not t["mode"].startswith("CRASHED"):
-                    txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else "")
+                    txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else
+                               "   OVERSPEED" if t.get("overspeed") else "")
             self.update_rec()
             for lab, x in zip((self.label, *self.tel_labels.values()), txt):
                 if lab.text != x:
@@ -1614,6 +1727,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         def on_stop(self, _=None):
             self.rec.close()
+            self.parking, self.park_sent, self.park_err = False, None, None
             self.reset()
             self.spin_sent = self.surf_sent = None
             self.info = "Press Play to fly"
