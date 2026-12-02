@@ -82,7 +82,7 @@
  [
   "4 Stall",
   "what the nose does at the stall",
-  "pitch change -3.3 deg in 1 s",
+  "pitch change -3.4 deg in 1 s",
   "nose drops by itself (a few deg)",
   "PASS",
   "A real plane drops its nose at the stall; here it does."
@@ -106,7 +106,7 @@
  [
   "4 Stall",
   "same slow-down with stall protection ON",
-  "min speed 14.5 m/s, max stall 0.12, height -31.2 m",
+  "min speed 7.3 m/s, max stall 0.03, height -0.3 m",
   "no stall (< 0.3)",
   "PASS",
   "With protection on, the autopilot does not let the wing stall."
@@ -218,7 +218,7 @@
  [
   "7 Modes",
   "short period",
-  "gone in 1.07 s",
+  "gone in 1.05 s",
   "dies out in ~1-2 s",
   "PASS",
   "A quick nose bob after a bump fades away in about a second, like a real plane."
@@ -250,7 +250,7 @@
  [
   "7 Modes",
   "spiral (stick fixed, from a 10 deg bank)",
-  "bank doubles in 45.6 s (9 -> 18 deg)",
+  "bank doubles in 45.3 s (9 -> 18 deg)",
   "stable, or doubles slower than 12-20 s (MIL-F-8785C)",
   "PASS",
   "Left alone in a small bank the plane slowly tightens the turn, like most real planes."

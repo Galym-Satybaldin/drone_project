@@ -186,6 +186,46 @@ _DRONE_SIM_CONFIG = {
         "rudder_key": 10.0,        # Q / E, deg
         # STAGE 4.3: joystick up/down centred = HOLD ALTITUDE (height -> climb speed -> pitch)
         "alt_hold": {"pos": 0.4, "max_climb": 3.0, "vel": 0.6, "int": 0.15, "max_int": 4.0},
+        # STAGE 4.7: TECS-style throttle (like ArduPilot TECS in FBWB / CRUISE). The throttle holds the SPEED TARGET:
+        # it sets the total energy rate (speeding up + climbing), the pitch loop shares it between speed and height.
+        # Page Up / Page Down move the speed target. In a turn the drag grows with the load factor n^2 -> more throttle
+        "tecs": {
+            "enabled": True,       # False = Page Up / Page Down move the throttle by hand (Stage 4.6)
+            "min_speed": None,     # m/s, lowest speed target. None = "full_plane_speed" (17)
+            "max_speed": 30.0,     # m/s, highest speed target (VT240 max speed)
+            "speed_rate": 2.0,     # m/s per s while Page Up / Page Down is held
+            "speed_gain": 0.3,     # 1/s: speed error -> wanted acceleration
+            "max_accel": 1.0,      # m/s2
+            "parasite_share": 0.5, # [E] share of the drag that grows with V^2 at cruise (best lift/drag near 18 m/s
+                                   #     -> parasite and induced drag about equal). The rest grows with n^2 / V^2
+            "damp": 0.5,           # energy rate error -> extra thrust (x m g / V)
+            "int": 0.3,            # 1/s, integrator of the energy rate error (fixes the drag guess)
+            "max_int": 15.0,       # N
+            "accel_filter": 0.3,   # s, smoothing of the measured acceleration
+            "slew": 1.0,           # throttle change per second at most (ArduPilot THR_SLEWRATE 100 %/s)
+        },
+    },
+    # ---------- STAGE 4.7: PROTECTIONS (like ArduPilot QuadPlane). Button "PROTECTIONS ON/OFF" switches ALL of them:
+    # bank limit, stall prevention, stall (angle of attack) protection, overspeed protection, Q-ASSIST
+    "protections": {
+        "enabled": True,
+        "max_bank_off": 70.0,      # deg: joystick at the edge when protections are OFF (ON: plane_control max_bank 35)
+        # STALL PREVENTION (ArduPilot STALL_PREVENTION): in a turn the stall speed grows to Vs x sqrt(n), n = 1 / cos(bank).
+        # The bank is limited so that this stays below the airspeed:  n max = (V / (factor x Vs))^2
+        "stall_prevention": True,
+        "stall_speed_factor": 1.05,    # 5 % margin above the 1-g stall speed
+        # Q-ASSIST (ArduPilot Q_ASSIST_SPEED / Q_ASSIST_ANGLE / Q_ASSIST_DELAY): in PLANE mode the lift motors spin up and
+        # hold the drone up and level when it is too slow or its attitude is far from the autopilot target
+        "q_assist": {
+            "enabled": True,
+            "speed": 16.0,         # m/s: below this. The user asked "about 15": the stall at 14.5 kg is 15.3 m/s and
+                                   #     ArduPilot wants Q_ASSIST_SPEED above the stall, so 16
+            "angle": 30.0,         # deg: roll or pitch error bigger than this
+            "delay": 0.5,          # s: the condition must last this long
+            "min_time": 2.0,       # s: assist lasts at least this long
+            "exit_time": 1.0,      # s: fast enough (above full_plane_speed) and level this long -> hand back
+            "fade_time": 1.5,      # s: lift motors slow down to zero, then plane flight alone
+        },
     },
     # temporary test start. The tallest building is 148.3 m, so 150 m is NOT safe
     "launch": {"position": (-400.0, 5.4, 200.0), "heading": 0.0},
@@ -252,7 +292,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     TRAVEL = (JOY - KNOB) / 2 - 2            # ручка целиком остаётся внутри круга
     DEAD = 0.08                              # мёртвая зона в центре
     JOY_W, JOY_H = 212, 284
-    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 577, 711
+    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 634, 768     # STAGE 4.7: +57 px (protections)
     # окна, при которых W/S управляют дроном (в остальных может идти набор текста)
     WS_WINDOWS = ("Viewport", "Drone Control", "Drone Joystick")
     DIRS = ("FORWARD", "FORWARD-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FORWARD-LEFT")
@@ -888,12 +928,17 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.hold_xy, self.hold_z, self.yaw = st["p"][:2].copy(), float(st["p"][2]), st["yaw"]
 
     class PlaneController:
-        """Joystick = bank + pitch (autopilot holds the angles), Page Up / Down = throttle. Lift motors are off."""
+        """Joystick = bank + pitch (autopilot holds the angles), Page Up / Down = speed target (TECS, STAGE 4.7).
+        Lift motors are off, except for Q-ASSIST (STAGE 4.7)."""
 
         def __init__(self, motors, pusher, servos, trim, zero_lift):
             self.motors, self.pusher, self.servos, self.trim = motors, pusher, servos, trim
             self.zero_lift = zero_lift       # angle of attack with no lift
             self.max_alpha = math.radians(8.0)   # set from the wing after it is built (STAGE 4.4)
+            # STAGE 4.7: set in prepare(): hover controller and wing model for Q-ASSIST, mass, speeds (m/s):
+            # 1-g stall, the wing starts to help, lift motors may stop
+            self.hover = self.aero = None
+            self.m, self.v_stall, self.v_blend, self.v_full = 14.5, 15.3, 9.2, 17.0
             self.reset()
 
         def reset(self):
@@ -905,6 +950,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.overspeed = False
             self.bank = self.pitch = 0.0
             self.protect = False
+            # STAGE 4.7
+            self.bank_limit = None           # deg, bank allowed now (35 or less with stall prevention)
+            self.v_f = None                  # smoothed airspeed for stall prevention
+            self.v_dem = None                # TECS speed target, m/s (None = cruise speed)
+            self.v_prev, self.vdot, self.int_e = None, 0.0, 0.0
+            self.q = None                    # Q-ASSIST state while it is on: dict(why, t, t_ok, fade)
+            self.q_t = 0.0                   # how long the assist condition has been true, s
 
         def start(self, st):
             self.reset()
@@ -913,26 +965,155 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.servos.cmd = np.array([0.0, 0.0, self.trim["elevator"], 0.0])
             self.servos.angle = self.servos.cmd.copy()
 
-        def update(self, st, pilot, dt):
+        def update(self, st, pilot, dt, assist=True):
+            """assist=False: called by the AUTO transition (it runs the lift motors itself)."""
+            P = CFG["protections"]
+            on = bool(P["enabled"])
+            if st["hit"] or self.mode.startswith("CRASHED") or not (
+                    assist and on and P["q_assist"]["enabled"] and self.hover is not None):
+                if self.q is not None:
+                    self.motors.off()
+                self.q, self.q_t = None, 0.0
+                if not self.mode.startswith("CRASHED"):
+                    self.mode = "PLANE"
+                return self.fly(st, pilot, dt, on)
+            why, need = self.q_need(st, dt)
+            if self.q is None and need:
+                self.q_begin(st, why)
+            if self.q is None:
+                self.mode = "PLANE"
+                return self.fly(st, pilot, dt, on)
+            self.q_fly(st, pilot, dt, why)
+
+        # ---------------- STAGE 4.7: Q-ASSIST
+        def q_need(self, st, dt):
+            """Returns (reason now or None, True when it has lasted 'delay' s). Like ArduPilot Q_ASSIST_SPEED /
+            Q_ASSIST_ANGLE / Q_ASSIST_DELAY."""
+            qa, R = CFG["protections"]["q_assist"], st["R"]
+            V = float(np.linalg.norm(R.T @ st["v"]))
+            why = None
+            if V < qa["speed"]:
+                why = f"slow {V:.1f} m/s"
+            elif self.att_cmd is not None:
+                roll = math.atan2(R[2, 1], R[2, 2])
+                pitch = math.asin(float(np.clip(R[2, 0], -1, 1)))
+                err = max(abs(wrap(math.radians(self.att_cmd[0]) - roll)), abs(math.radians(self.att_cmd[1]) - pitch))
+                if err > math.radians(qa["angle"]):
+                    why = f"attitude error {math.degrees(err):.0f} deg"
+            self.q_t = self.q_t + dt if why else 0.0
+            return why, self.q_t >= qa["delay"]
+
+        def q_begin(self, st, why):
+            """Lift motors start: the hover controller starts from this state (like AUTO coming back from PLANE)."""
+            hv = self.hover
+            hv.start_from_ground(st)
+            hv.hold_xy, hv.mode = None, "HOVER"
+            pitch = math.asin(float(np.clip(st["R"][2, 0], -1, 1)))
+            hv.a = -G * math.tan(float(np.clip(pitch, -0.6, 0.6))) * np.array([math.cos(st["yaw"]), math.sin(st["yaw"])])
+            self.q = dict(why=why, t=0.0, t_ok=0.0, fade=None)
+            print(f"[DRONE] Q-ASSIST on: {why}")
+
+        def q_fly(self, st, pilot, dt, why):
+            """Plane autopilot (wings level, height hold, TECS speed) + lift motors that carry what the wing does not
+            and hold the attitude. The same mix as the AUTO transition (STAGE 3)."""
+            qa, q, hv, R = CFG["protections"]["q_assist"], self.q, self.hover, st["R"]
+            calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0)
+            if hv.hold_z is not None:
+                self.hold_z = hv.hold_z      # plane and lift motors hold the same height
+            self.fly(st, calm, dt, True, assist=True)
+            if self.mode.startswith("CRASHED"):
+                self.q = None
+                return
+            surf, thr = self.servos.cmd.copy(), self.pusher.throttle
+            vb = R.T @ st["v"]
+            V = float(vb[0])
+            F = self.aero.compute(vb, st["om"], self.servos.angle)[0]
+            lift = max(float((R @ F.sum(0))[2]), 0.0)
+            w = float(np.clip((V - self.v_blend) / (self.v_full - self.v_blend), 0.0, 1.0))
+            if R[2, 2] > 0.2:                # upright enough for the lift motors to help
+                yaw = st["yaw"]
+                # nose up by the cruise angle of attack only as far as the wing flies (w). Slow = level: a nose-up
+                # tilt with the pusher off would push the drone backwards (air from behind)
+                tilt = -G * math.tan(w * self.trim["alpha"]) * np.array([math.cos(yaw), math.sin(yaw)])
+                hv.update(st, calm, dt, tilt=tilt, lift=lift)
+                hv.mode = "HOVER"            # never keep a hover "crash": the plane part keeps flying
+            else:                            # nearly upside down: lift thrust would push down. Surfaces only
+                self.motors.off()
+            self.servos.cmd = w * surf       # the surfaces do more as the air gets faster
+            self.pusher.throttle = thr
+            # hand back: fast enough and no reason left for exit_time s -> the lift motors fade out
+            q["t"] += dt
+            if q["fade"] is None:
+                ok = why is None and V >= self.v_full and q["t"] >= qa["min_time"]
+                q["t_ok"] = q["t_ok"] + dt if ok else 0.0
+                if q["t_ok"] >= qa["exit_time"]:
+                    q["fade"] = 0.0
+            elif why is not None:            # trouble again: lift motors back to full
+                q["fade"], q["t_ok"] = None, 0.0
+            else:
+                q["fade"] += dt
+            k = 1.0 if q["fade"] is None else max(0.0, 1.0 - q["fade"] / qa["fade_time"])
+            self.motors.cmd = self.motors.cmd * k
+            self.mode = f"PLANE + Q-ASSIST ({q['why']})" if q["fade"] is None else f"PLANE + Q-ASSIST ENDING {100 * k:.0f}%"
+            if k <= 0.0:
+                self.motors.off()
+                self.q, self.q_t, self.mode = None, 0.0, "PLANE"
+                print(f"[DRONE] Q-ASSIST off after {q['t']:.1f} s: plane flight again")
+
+        # ---------------- STAGE 4.7: TECS-style throttle
+        def tecs(self, V, vz, hdot_dem, roll, climb, dt):
+            """Throttle for the speed target. Total energy rate (m/s) = V x dV/dt / g + climb rate.
+            thrust = drag guess (n^2 in turns) + m g / V x (wanted energy rate + damping) + integrator."""
+            T = CFG["plane_control"]["tecs"]
+            vmin = T["min_speed"] or self.v_full
+            if self.v_dem is None:
+                self.v_dem = CFG["cruise_speed"]
+            self.v_dem = float(np.clip(self.v_dem + climb * T["speed_rate"] * dt, vmin, T["max_speed"]))
+            if self.v_prev is None:
+                self.v_prev = V
+            self.vdot += ((V - self.v_prev) / dt - self.vdot) * min(1.0, dt / T["accel_filter"])
+            self.v_prev = V
+            vdot_dem = float(np.clip(T["speed_gain"] * (self.v_dem - V), -T["max_accel"], T["max_accel"]))
+            e = V * (vdot_dem - self.vdot) / G + (hdot_dem - vz)          # energy rate error, m/s
+            n2 = 1.0 / max(math.cos(min(abs(roll), 1.2)) ** 2, 0.13)      # load factor^2 of a level turn
+            V0, s = CFG["cruise_speed"], T["parasite_share"]
+            drag = self.trim["thrust"] * (s * (V / V0) ** 2 + (1.0 - s) * n2 * (V0 / V) ** 2)
+            k = self.m * G / V
+            thrust = drag + k * (V * vdot_dem / G + hdot_dem + T["damp"] * e) + self.int_e
+            want = self.pusher.throttle_for(max(thrust, 0.0), V)
+            if 0.0 < want < 1.0 or (want >= 1.0) == (e < 0):              # no wind-up at the throttle stops
+                self.int_e = float(np.clip(self.int_e + T["int"] * k * e * dt, -T["max_int"], T["max_int"]))
+            lim = T["slew"] * dt
+            return float(np.clip(want, self.pusher.throttle - lim, self.pusher.throttle + lim))
+
+        def fly(self, st, pilot, dt, on, assist=False):
+            """The plane autopilot. on = protections ON. assist = Q-ASSIST is on (wings go level faster)."""
             self.motors.off()
             if st["hit"] or self.mode.startswith("CRASHED"):
                 self.mode = "CRASHED - press Stop"
                 self.pusher.throttle, self.servos.cmd = 0.0, np.zeros(4)
                 return
-            c, R, om = CFG["plane_control"], st["R"], st["om"]
+            c, P, R, om = CFG["plane_control"], CFG["protections"], st["R"], st["om"]
             vb = R.T @ st["v"]
             V = max(float(np.linalg.norm(vb)), 5.0)
             alpha, beta = math.atan2(-vb[2], vb[0]), math.asin(float(np.clip(vb[1] / V, -1, 1)))
             roll = math.atan2(R[2, 1], R[2, 2])                         # + = right wing down
             pitch = math.asin(float(np.clip(R[2, 0], -1, 1)))           # + = nose up
-            self.pusher.throttle = float(np.clip(
-                self.pusher.throttle + pilot["climb"] * CFG["pusher"]["throttle_speed"] * dt, 0, 1))
+            self.v_f = V if self.v_f is None else self.v_f + (V - self.v_f) * min(1.0, dt / 0.5)
 
             # ---- joystick -> target bank and pitch (smooth)
             sx, sy = pilot["raw"]
             sy = sy if c["joystick_up_is_nose_up"] else -sy
-            lim = math.radians(c["bank_rate"]) * dt
-            self.bank += float(np.clip(math.radians(c["max_bank"]) * sx - self.bank, -lim, lim))
+            # STAGE 4.7: bank limit. ON: 35 deg, less when slow (stall prevention). OFF: the joystick goes to 70 deg
+            mb = c["max_bank"] if on else max(c["max_bank"], P["max_bank_off"])
+            lim_b = math.radians(mb)
+            if on and P["stall_prevention"]:
+                n_max = (self.v_f / (P["stall_speed_factor"] * self.v_stall)) ** 2
+                lim_b = min(lim_b, math.acos(1.0 / n_max) if n_max > 1.0 else 0.0)
+            self.bank_limit = math.degrees(lim_b)
+            lim = math.radians(c["bank_rate"] * (3.0 if assist else 1.0)) * dt
+            self.bank += float(np.clip(math.radians(mb) * sx - self.bank, -lim, lim))
+            self.bank = float(np.clip(self.bank, -lim_b, lim_b))
             lim = math.radians(30.0) * dt
             self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim, lim))
             b = float(np.clip(roll, -1.0, 1.0))
@@ -949,18 +1130,25 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.int_h = float(np.clip(self.int_h + k["int"] * (vz_des - vz) / V * dt, -lim_i, lim_i))
                 gamma = math.asin(float(np.clip(vz_des / V, -0.3, 0.3)))
                 want = a_need + gamma + k["vel"] * (vz_des - vz) / V + self.int_h
+                hdot_dem = vz_des
             else:                            # joystick up / down: nose up / down from level flight
                 self.hold_z = None
                 want = a_need + self.pitch
+                hdot_dem = vz                # TECS: the pilot sets the climb, throttle only holds the speed
             over = alpha - self.max_alpha
-            self.protect = over > 0
+            self.protect = on and over > 0                              # STAGE 4.7: OFF with the protections
             if self.protect:                                            # stall protection
                 want = min(want, pitch - 1.5 * over)
             fast = float(vb[0]) - CFG["max_airspeed"]                   # STAGE 4.4: overspeed protection
-            self.overspeed = fast > 0
+            self.overspeed = on and fast > 0
             if self.overspeed:
                 want = max(want, pitch + 0.03 * fast)
             self.att_cmd = (math.degrees(self.bank), math.degrees(want))
+            if c["tecs"]["enabled"]:                                    # STAGE 4.7
+                self.pusher.throttle = self.tecs(V, vz, hdot_dem, roll, pilot["climb"], dt)
+            else:
+                self.pusher.throttle = float(np.clip(
+                    self.pusher.throttle + pilot["climb"] * CFG["pusher"]["throttle_speed"] * dt, 0, 1))
 
             # ---- angles -> rotation speeds (+ the rotation of a clean turn)
             turn = R.T @ np.array([0.0, 0.0, -G * math.tan(b) / V])
@@ -1078,7 +1266,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             # the lift motors hold wings level and the nose up by the cruise angle of attack (as in plane flight)
             tilt = -G * math.tan(self.trim["alpha"]) * np.array([math.cos(yaw), math.sin(yaw)])
             calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0)
-            pl.update(dict(st, hit=False), calm, dt)     # surfaces, as the plane autopilot wants them
+            pl.update(dict(st, hit=False), calm, dt, assist=False)     # surfaces, as the plane autopilot wants them
             surf = self.servos.cmd.copy()
             hv.update(st, calm, dt, tilt=tilt, lift=lift)
             if hv.mode.startswith("CRASHED"):
@@ -1124,7 +1312,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                    "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg", "roll_cmd_deg", "pitch_cmd_deg",
                    "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
                    "pusher_throttle_pct", "pusher_thrust_N", "lift_props_park_err_deg",
-                   "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg")
+                   "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg",
+                   "airspeed_target_mps", "bank_limit_deg", "q_assist", "protections")     # STAGE 4.7
 
         def __init__(self):
             self.c = CFG.get("flight_log", {})
@@ -1172,7 +1361,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["thrust"])
                     + f"{100 * t['throttle']:.1f},{t['push']:.2f},"
                     + ("" if t.get("park") is None else f"{float(np.max(np.abs(t['park']))):.1f}") + ","
-                    "{:.2f},{:.2f},{:.2f},{:.2f}\n".format(*t["surf"]))
+                    "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["surf"])
+                    + ("" if t.get("v_dem") is None else f"{t['v_dem']:.1f}") + ","
+                    + ("" if t.get("bank_limit") is None else f"{t['bank_limit']:.1f}") + ","
+                    + f"{int(bool(t.get('assist')))},{int(bool(t.get('prot_on', True)))}\n")
                 self.n += 1
                 if len(self.rows) >= self.c["rate_hz"]:      # about once per second
                     self.flush()
@@ -1367,6 +1559,12 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                                                        m_sum, self.trim, (v0, v1))}
             print(f"[DRONE] TRANSITION: the wing starts to help at {v0:.1f} m/s, lift motors stop above {v1:.1f} m/s "
                   f"(stall {vs:.1f} m/s). AUTO climbs to {tc['altitude']:.0f} m first")
+            plane.hover, plane.aero, plane.m = hover, self.aero, m_sum          # STAGE 4.7: Q-ASSIST, TECS
+            plane.v_stall, plane.v_blend, plane.v_full = vs, v0, v1
+            pr = CFG["protections"]
+            print(f"[DRONE] PROTECTIONS {'ON' if pr['enabled'] else 'OFF'}: bank {pc['max_bank']:.0f} deg (less when slow: "
+                  f"stall prevention), stall + overspeed protection, Q-ASSIST below {pr['q_assist']['speed']:.0f} m/s "
+                  f"or attitude error over {pr['q_assist']['angle']:.0f} deg")
             self.ctrl = self.controllers[self.flight_mode]
             print("[DRONE] Lift motors (position in base_link axes: X nose, Y left, Z up):")
             for n, f in zip(self.motors.names, self.motors.trim):
@@ -1642,7 +1840,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle),
                             overspeed=getattr(self.ctrl, "overspeed", False),
                             park=None if self.park_err is None else self.park_err.copy(),
-                            att_cmd=getattr(self.ctrl, "att_cmd", None))
+                            att_cmd=getattr(self.ctrl, "att_cmd", None),
+                            # STAGE 4.7
+                            assist=getattr(self.ctrl, "q", None) is not None, prot_on=bool(CFG["protections"]["enabled"]),
+                            bank_limit=getattr(self.ctrl, "bank_limit", None) if self.flight_mode == "PLANE" else None,
+                            v_dem=getattr(self.ctrl, "v_dem", None) if self.flight_mode == "PLANE" else None)
             self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
 
         def transition(self):
@@ -1793,7 +1995,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                        f"Altitude {t['alt']:.1f} m" + (f" (target {t['target']:.1f})" if t['target'] is not None
                                                       else f" (climb {t['vz']:+.1f} m/s)") + f"   Speed {t['speed']:.1f} m/s",
                        f"Roll {t['roll']:+.1f}   Pitch {t['pitch']:+.1f}   Yaw {t['yaw']:+.0f} deg",
-                       f"Airspeed {t['airspeed']:.1f} m/s   Angle of attack "
+                       f"Airspeed {t['airspeed']:.1f} m/s" + ("" if t.get("v_dem") is None else f" (target {t['v_dem']:.0f})")
+                       + "   AoA "
                        + ("-" if t['alpha'] is None else f"{t['alpha']:+.1f} deg"),
                        f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
@@ -1801,6 +2004,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else
                                "   OVERSPEED" if t.get("overspeed") else "")
             self.update_rec()
+            self.update_prot()
             for lab, x in zip((self.label, *self.tel_labels.values()), txt):
                 if lab.text != x:
                     lab.text = x
@@ -1809,6 +2013,36 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 part = f / self.motors.max
                 bar.width = ui.Percent(max(0.5, min(100.0, 100 * part)))
                 lab.text = f"{f:5.1f} N  {100 * part:3.0f}%"
+
+        # ======================= STAGE 4.7: PROTECTIONS =======================
+        def toggle_protections(self):
+            """Button: ALL protections ON / OFF at once (bank limit, stall prevention, stall + overspeed protection,
+            Q-ASSIST). OFF is for showing what happens without them."""
+            pr = CFG["protections"]
+            pr["enabled"] = not pr["enabled"]
+            print(f"[DRONE] PROTECTIONS {'ON' if pr['enabled'] else 'OFF'}")
+            self.update_prot()
+
+        def update_prot(self):
+            btn, lab = getattr(self, "prot_btn", None), getattr(self, "prot_label", None)
+            if not btn or not lab:
+                return
+            on, t = CFG["protections"]["enabled"], self.tel
+            x = "PROTECTIONS: ON  (click = OFF)" if on else "PROTECTIONS: OFF  (click = ON)"
+            if btn.text != x:
+                btn.text = x
+                btn.style = {"background_color": 0xFF2E7D32 if on else 0xFF2828B0}
+            if t and t.get("assist"):
+                y, col = "Q-ASSIST: lift motors hold the drone up and level", 0xFF20A0FF
+            elif not on:
+                y, col = "No bank limit, stall prevention or Q-ASSIST!", 0xFF4040FF
+            elif t and t.get("bank_limit") is not None:
+                y, col = f"Bank limit {t['bank_limit']:.0f} deg   Q-ASSIST below {CFG['protections']['q_assist']['speed']:.0f} m/s", 0xFF60C060
+            else:
+                y, col = "Bank limit, stall prevention, Q-ASSIST ready", 0xFF60C060
+            if lab.text != y:
+                lab.text = y
+                lab.style = {"color": col}
 
         def update_rec(self):
             """STAGE 4: red REC while a flight log is written, grey when not."""
@@ -2220,6 +2454,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     with ui.HStack(spacing=5, height=30):        # STAGE 3
                         for m in ("HOVER", "AUTO", "PLANE"):
                             ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
+                    self.prot_btn = ui.Button("", height=30, clicked_fn=self.toggle_protections)     # STAGE 4.7
+                    self.prot_label = ui.Label("", height=18)
                     ui.Button("LAUNCH AT CRUISE SPEED (TEST)", height=30, clicked_fn=self.launch)
                     ui.Button("TEST SURFACES (6 s, in HOVER)", height=30, clicked_fn=self.test_surfaces)
                     self.rec_label = ui.Label("", height=18, style={"color": 0xFF808080})   # STAGE 4
@@ -2281,6 +2517,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.alt_label = self.ctrl = self.rec_label = None
             self.bars, self.tel_labels = {}, {}
             self.label = self.lock_btn = self.joy_label = self.knob = self.joy_area = self.backup = None
+            self.prot_btn = self.prot_label = None
             for w in (self.win, self.joy_win):
                 if w:
                     w.destroy()

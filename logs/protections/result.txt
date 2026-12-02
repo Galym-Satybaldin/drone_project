@@ -1,0 +1,18 @@
+== hard_turn
+  hard_turn    protections OFF: flew to the end; height lost  76.7 m, end height  -27.8 m; max bank   88 deg; speed 17.6..33.2 m/s; max stall 0.54; Q-ASSIST  0.0 s; end mode PLANE
+  hard_turn    protections ON : flew to the end; height lost   0.5 m, end height   -0.3 m; max bank   36 deg; speed 17.6..18.3 m/s; max stall 0.01; Q-ASSIST  0.0 s; end mode PLANE
+== forced_stall
+  forced_stall protections OFF: flew to the end; height lost  52.5 m, end height  -46.3 m; max bank   39 deg; speed 12.5..21.1 m/s; max stall 0.76; Q-ASSIST  0.0 s; end mode PLANE
+  forced_stall protections ON : flew to the end; height lost   0.0 m, end height   +1.5 m; max bank    1 deg; speed  1.6..18.4 m/s; max stall 0.06; Q-ASSIST 43.9 s; end mode PLANE
+OK   hard turn ON: no crash, no stall (< 0.3)
+OK   hard turn ON: bank never over 36 deg
+OK   hard turn ON: height kept within 15 m
+OK   hard turn ON: TECS adds throttle in the turn (speed within 2 m/s of 18)
+OK   hard turn OFF: the plane stalls or loses more than 30 m (to compare)
+OK   forced stall ON: no crash, wing stall stays < 0.3
+OK   forced stall ON: Q-ASSIST came on
+OK   forced stall ON: height lost < 20 m
+OK   forced stall ON: back to plane flight at the end (Q-ASSIST off, > 17 m/s)
+OK   forced stall OFF: the wing stalls (to compare)
+graphs: /home/aybergen/drone_project/logs/protections/hard_turn.png /home/aybergen/drone_project/logs/protections/forced_stall.png
+RESULT: all passed

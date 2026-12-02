@@ -2,7 +2,8 @@
 """PLANE-MODE REALISM AUDIT (Stage 4.5). Flies standard flight-test manoeuvres in a headless Isaac Sim and writes a
 report card (PASS / WARN / FAIL) against what a CUAV VT240-class aircraft should do.
 The flight code (drone.py) is NOT changed: the audit only gives stick / throttle / surface commands.
-Protections (stall protection, overspeed protection) are OFF unless a test says otherwise.
+Protections (stall protection, overspeed protection; STAGE 4.7 also stall prevention + Q-ASSIST) are OFF unless a test
+says otherwise. The stick range is set by the tests (max_bank), so protections OFF does not change it.
 
 Usage (normal terminal):
     python3 scripts/plane_audit.py            # fly everything (4 Isaac Sim processes) + report
@@ -197,6 +198,8 @@ class Tester:
         pc = CFG["plane_control"]
         self.pl.max_alpha = math.radians(c.alpha_stall - pc["stall_margin"]) if on else math.radians(90.0)
         CFG["max_airspeed"] = 30.0 if on else 999.0
+        if "protections" in CFG:                 # STAGE 4.7 master switch. max_bank_off 0: stick range = max_bank
+            CFG["protections"].update(enabled=on, max_bank_off=0.0)
 
     def last(self, sec):
         np = self.np
@@ -983,7 +986,7 @@ def report():
              f"Calm air, perfect sensors. VT240 stall at 14.5 kg = 14.5 x sqrt(14.5/13) = {vs_spec:.1f} m/s.", "",
              f"**Score: {sum(c[4] == 'PASS' for c in card)} PASS, {sum(c[4] == 'WARN' for c in card)} WARN, "
              f"{sum(c[4] == 'FAIL' for c in card)} FAIL** (out of {len(card)} checks)", "",
-             "| test | check | BEFORE (Stage 4.5) | AFTER | expected | verdict before -> after | in plain words |",
+             "| test | check | BEFORE (Stage 4.6) | AFTER | expected | verdict before -> after | in plain words |",
              "|---|---|---|---|---|---|---|"]
     bp = os.path.join(DATA, "before_card.json")
     before = json.load(open(bp)) if os.path.exists(bp) else []
@@ -1002,7 +1005,7 @@ def report():
         lines.append(f"| {c[0]} | {c[1]} | {bm} | {c[2]} | {c[3]} | {bv} -> **{c[4]}** | {c[5]} |")
     if before:
         nb = {v: sum(b_[4] == v for b_ in before) for v in ("PASS", "WARN", "FAIL")}
-        lines.insert(4, f"BEFORE (Stage 4.5): {nb['PASS']} PASS, {nb['WARN']} WARN, {nb['FAIL']} FAIL. "
+        lines.insert(4, f"BEFORE (Stage 4.6): {nb['PASS']} PASS, {nb['WARN']} WARN, {nb['FAIL']} FAIL. "
                         "Pictures of the BEFORE graphs: [before/](before/)")
     lines += ["", "Graphs: " + ", ".join(f"[{n}]({n})" for n in sorted(os.listdir(OUT)) if n.endswith(".png")), ""]
     top = os.path.join(OUT, "top5.md")
