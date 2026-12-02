@@ -1,0 +1,4 @@
+== after: trim at cruise: alpha +2.34 deg, elevator -0.70 deg, thrust 18.4 N, throttle 68.4%
+  launched: PLANE 22.0 m/s at 200.0 m
+  end: PLANE alt 198.4 airspeed 20.0
+DONE

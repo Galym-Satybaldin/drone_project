@@ -1,0 +1,12 @@
+  zero : servo [0. 0. 0. 0.]  physics link angle from zero [0. 0. 0. 0.]
+  plus : servo [ 20. -20.  20.  20.]  physics link angle from zero [ 20. -20.  20.  20.]
+OK   visible parts turn the commanded way, right axis and direction (plus) measured [ 20. -20.  20.  20.] commanded (20.0, -20.0, 20.0, 20.0)
+  minus: servo [-20.  20. -20. -20.]  physics link angle from zero [-20.  20. -20. -20.]
+OK   visible parts turn the commanded way, right axis and direction (minus) measured [-20.  20. -20. -20.] commanded (-20.0, 20.0, -20.0, -20.0)
+OK   picture changes when the surfaces move (aileron camera) changed pixels: + 42537, - 37689
+OK   picture changes when the surfaces move (tail camera) changed pixels: + 22691, - 25694
+  TEST SURFACES button: max [24.8 24.8 24.8 24.8] min [-24.8 -24.8 -24.8 -24.8]
+OK   TEST SURFACES button moves every surface both ways
+OK   TEST SURFACES ends by itself, surfaces back to 0 [-0.  0. -0. -0.]
+
+RESULT: all passed

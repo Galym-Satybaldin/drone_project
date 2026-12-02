@@ -86,7 +86,9 @@ _DRONE_SIM_CONFIG = {
     },
     "tail": {                      # horizontal tail with the elevator
         "area": 0.1227, "span": 0.730, "x": -0.709, "z": 0.143,   # [M] x, z = quarter chord
-        "zero_lift_line": 3.64,    # [M+T] deg, leading edge up
+        "zero_lift_line": 3.64,    # [M+T] deg, leading edge up (as drawn in the CAD model)
+        "rigging": -2.8,           # [E] STAGE 4.3: tail incidence change, deg (- = leading edge down). Set the real
+                                   #     aircraft the same way, so the elevator is near 0 in cruise
         "cl_max": 1.0, "cd0": 0.014,       # [E]
         "downwash_factor": 0.9,    # [E] 1 = full theory: 2 CL / (pi AR)
     },
@@ -108,8 +110,13 @@ _DRONE_SIM_CONFIG = {
         "link": "prop_pusher",
         "pos": (-0.912, -0.002, 0.0),      # [M]
         "spin": 1,                 # [M] blade shape: + around the nose axis
-        "static_thrust": 80.0,     # [E] N at full throttle, standing still
-        "zero_thrust_speed": 36.0, # [E] m/s at full throttle (propeller 0.513 m, pitch about 0.20 m [M])
+        # STAGE 4.3: propeller model. Throttle sets the motor speed (rpm), thrust = rho n^2 D^4 CT(J),
+        # J = V / (n D), CT = ct0 (1 - (J / j0)^2) (fits APC data). So thrust falls with airspeed, like a real propeller
+        "static_thrust": 80.0,     # [E] N at full throttle, standing still (sets the max rpm)
+        "diameter": 0.513,         # [M] m
+        "ct0": 0.11,               # [E] static thrust coefficient
+        "j0": 0.95,                # [E] advance ratio of zero thrust. 0.95 = cruise propeller, pitch about 0.30 m (20x12).
+                                   #     The CAD propeller (pitch about 0.20 m, j0 about 0.6) would need about 85% to cruise
         "torque_per_thrust": 0.02, # [E] m
         "time_constant": 0.10,     # [E] s
         "throttle_speed": 0.25,    # Page Up / Page Down: change per second (1 = full throttle)
@@ -125,6 +132,8 @@ _DRONE_SIM_CONFIG = {
         "ff": (0.10, 0.08),        # roll, pitch
         "sideslip": 0.5,           # rudder against sideslip (a perfect sensor is assumed)
         "rudder_key": 10.0,        # Q / E, deg
+        # STAGE 4.3: joystick up/down centred = HOLD ALTITUDE (height -> climb speed -> pitch)
+        "alt_hold": {"pos": 0.4, "max_climb": 3.0, "vel": 0.6, "int": 0.15, "max_int": 4.0},
     },
     # temporary test start. The tallest building is 148.3 m, so 150 m is NOT safe
     "launch": {"position": (-400.0, 5.4, 200.0), "heading": 0.0},
@@ -189,7 +198,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     TRAVEL = (JOY - KNOB) / 2 - 2            # ручка целиком остаётся внутри круга
     DEAD = 0.08                              # мёртвая зона в центре
     JOY_W, JOY_H = 212, 284
-    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 542, 676
+    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 577, 711
     # окна, при которых W/S управляют дроном (в остальных может идти набор текста)
     WS_WINDOWS = ("Viewport", "Drone Control", "Drone Joystick")
     DIRS = ("FORWARD", "FORWARD-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FORWARD-LEFT")
@@ -404,11 +413,19 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def reset(self):
             self.throttle = self.power = self.thrust = 0.0
 
+        @property
+        def rev_max(self):
+            """Motor speed at full throttle, rev/s (from the static thrust)."""
+            c = self.c
+            return math.sqrt(c["static_thrust"] / (CFG["air_density"] * c["diameter"] ** 4 * c["ct0"]))
+
         def thrust_at(self, power, speed):
+            """power = motor speed 0..1 (throttle after the motor delay). Thrust in N at this forward airspeed."""
             if power < 1e-4:
                 return 0.0
             c = self.c
-            return c["static_thrust"] * power * max(0.0, 1 - max(speed, 0.0) / (c["zero_thrust_speed"] * math.sqrt(power)))
+            j = max(speed, 0.0) / (power * self.rev_max * c["diameter"])
+            return c["static_thrust"] * power * power * max(0.0, 1.0 - (j / c["j0"]) ** 2)
 
         def throttle_for(self, thrust, speed):
             lo, hi = 0.0, 1.0
@@ -475,7 +492,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             ar_t = t["span"] ** 2 / t["area"]
             for side in (1.0, -1.0):
                 rows.append(((t["x"], side * t["span"] / 4, t["z"]), (0.0, 0.0, 1.0), t["area"] / 2,
-                             t["area"] / t["span"], math.radians(t["zero_lift_line"]), 0.0, slope(ar_t),
+                             t["area"] / t["span"], math.radians(t["zero_lift_line"] + t.get("rigging", 0.0)), 0.0, slope(ar_t),
                              t["cl_max"], -t["cl_max"], t["cd0"], 1 / (math.pi * ar_t * 0.8), 2, sf["effect"][1]))
             self.nt = len(rows)
             for name, eff in (("lower", sf["effect"][2]), ("upper", 0.0)):
@@ -765,6 +782,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def reset(self):
             self.mode, self.hold_z = "PLANE", None
             self.int = np.zeros(2)
+            self.int_h = 0.0                 # STAGE 4.3: altitude hold integrator, rad of pitch
+            self.att_cmd = None              # (bank, pitch) deg the autopilot is asked for (flight log)
             self.bank = self.pitch = 0.0
             self.protect = False
 
@@ -797,12 +816,27 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.bank += float(np.clip(math.radians(c["max_bank"]) * sx - self.bank, -lim, lim))
             self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim / 2, lim / 2))
             b = float(np.clip(roll, -1.0, 1.0))
-            extra = (1 / math.cos(b) - 1) * (self.trim["alpha"] - self.zero_lift)     # more lift in a turn
-            want = self.trim["alpha"] + self.pitch + extra
+            # STAGE 4.3: angle of attack that gives lift = weight at THIS speed and bank (less when faster)
+            a_need = self.zero_lift + (self.trim["alpha"] - self.zero_lift) * (CFG["cruise_speed"] / V) ** 2 / math.cos(b)
+            a_need = min(a_need, math.radians(c["max_alpha"]))
+            h, vz = float(st["p"][2]), float(st["v"][2])
+            if abs(sy) < 0.02 and abs(self.pitch) < math.radians(0.5):   # joystick centred: hold the altitude
+                k = c["alt_hold"]
+                if self.hold_z is None:      # just released: keep the height it reaches when the climb stops
+                    self.hold_z, self.int_h = h + 0.5 * vz, 0.0
+                vz_des = float(np.clip(k["pos"] * (self.hold_z - h), -k["max_climb"], k["max_climb"]))
+                lim_i = math.radians(k["max_int"])
+                self.int_h = float(np.clip(self.int_h + k["int"] * (vz_des - vz) / V * dt, -lim_i, lim_i))
+                gamma = math.asin(float(np.clip(vz_des / V, -0.3, 0.3)))
+                want = a_need + gamma + k["vel"] * (vz_des - vz) / V + self.int_h
+            else:                            # joystick up / down: nose up / down from level flight
+                self.hold_z = None
+                want = a_need + self.pitch
             over = alpha - math.radians(c["max_alpha"])
             self.protect = over > 0
             if self.protect:                                            # stall protection
                 want = min(want, pitch - 1.5 * over)
+            self.att_cmd = (math.degrees(self.bank), math.degrees(want))
 
             # ---- angles -> rotation speeds (+ the rotation of a clean turn)
             turn = R.T @ np.array([0.0, 0.0, -G * math.tan(b) / V])
@@ -1064,6 +1098,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.flight_mode = "HOVER"       # STAGE 3: HOVER / AUTO / PLANE
             self.tel, self.bars, self.tel_labels = None, {}, {}
             self.rec, self.rec_label = FlightLog(), None   # STAGE 4
+            self.surf_test = None            # STAGE 4.3: time in the surface test (None = off)
             self.spin_sent = None
             self.swing_to = 0.0
             self.swing = 0.0
@@ -1439,6 +1474,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.flight_mode, self.ctrl = auto.finished, self.controllers[auto.finished]
                 auto.finished = None
                 print("[DRONE] transition done:", self.flight_mode)
+            test = self.run_surface_test(dt)
             for x in (self.motors, self.pusher, self.servos):
                 x.update(dt)
             vb = R.T @ v
@@ -1453,7 +1489,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.spin_props()
             self.move_surfaces()
             air = float(np.linalg.norm(vb))
-            self.tel = dict(mode=self.ctrl.mode, alt=p[2], target=self.ctrl.hold_z, speed=float(np.linalg.norm(v[:2])),
+            self.tel = dict(mode=self.ctrl.mode + test, alt=p[2], target=self.ctrl.hold_z, speed=float(np.linalg.norm(v[:2])),
                             vz=v[2], roll=math.degrees(math.atan2(R[2, 1], R[2, 2])),
                             pitch=math.degrees(math.asin(float(np.clip(R[2, 0], -1, 1)))),
                             yaw=math.degrees(yaw), thrust=self.motors.thrust.copy(), airspeed=air,
@@ -1473,6 +1509,38 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             auto = self.controllers["AUTO"]
             share = float(self.motors.thrust.sum()) / (self.params["m"] * G)
             return auto.phase or "", float(np.clip(100.0 * (1.0 - share), 0.0, 100.0))
+
+        # ======================= STAGE 4.3: SURFACE TEST =======================
+        SURF_STEPS = (("ailerons", (1, -1, 0, 0)), ("elevator", (0, 0, 1, 0)), ("rudder", (0, 0, 0, 1)))
+
+        def test_surfaces(self):
+            """Button: moves ailerons, then elevator, then rudder to +-max and back (2 s each), so you can see them.
+            Only in HOVER (in PLANE / AUTO it would upset the flight). After Stop it starts Play in HOVER."""
+            if not self.ctrl or self.launch_n:
+                return
+            tl = omni.timeline.get_timeline_interface()
+            if not tl.is_stopped() and self.flight_mode != "HOVER":
+                print("[DRONE] TEST SURFACES works only in HOVER (press HOVER first)")
+                return
+            if tl.is_stopped():
+                self.set_mode("HOVER")
+                tl.play()
+            self.surf_test = 0.0
+            print("[DRONE] TEST SURFACES: ailerons, elevator, rudder, 2 s each. + = trailing edge down / right")
+
+        def run_surface_test(self, dt):
+            """Called every physics step after the controller. Returns text for the panel."""
+            if self.surf_test is None:
+                return ""
+            if self.flight_mode != "HOVER" or self.surf_test >= 6.0:
+                self.surf_test = None
+                return ""
+            self.surf_test += dt
+            i = min(int(self.surf_test / 2.0), 2)
+            name, mask = self.SURF_STEPS[i]
+            a = self.servos.max * math.sin(math.pi * (self.surf_test - 2.0 * i))       # 0 -> + -> 0 -> - -> 0
+            self.servos.cmd = a * np.array(mask, float)
+            return f"   TEST: {name} {math.degrees(a):+.0f} deg"
 
         def spin_props(self):
             """Visual propeller speed, proportional to thrust (joint velocity drives)."""
@@ -1842,7 +1910,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 y = y if c["joystick_up_is_nose_up"] else -y
                 bank, pit = c["max_bank"] * x, c["max_pitch"] * y
                 txt = ("WINGS LEVEL" if abs(bank) < 1 else f"BANK {'RIGHT' if bank > 0 else 'LEFT'} {abs(bank):.0f} deg") \
-                    + "\n" + ("CRUISE PITCH" if abs(pit) < 0.5 else f"NOSE {'UP' if pit > 0 else 'DOWN'} {abs(pit):.0f} deg")
+                    + "\n" + ("HOLD ALTITUDE" if abs(pit) < 0.5 else f"NOSE {'UP' if pit > 0 else 'DOWN'} {abs(pit):.0f} deg")
             auto = self.flight_mode == "AUTO"
             if auto:
                 txt = "AUTOMATIC TRANSITION\njoystick not used"
@@ -1937,6 +2005,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                         for m in ("HOVER", "AUTO", "PLANE"):
                             ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
                     ui.Button("LAUNCH AT CRUISE SPEED (TEST)", height=30, clicked_fn=self.launch)
+                    ui.Button("TEST SURFACES (6 s, in HOVER)", height=30, clicked_fn=self.test_surfaces)
                     self.rec_label = ui.Label("", height=18, style={"color": 0xFF808080})   # STAGE 4
                     self.label = ui.Label("", height=18)
                     self.tel_labels = {"alt": ui.Label("", height=18), "att": ui.Label("", height=18)}
