@@ -1,0 +1,56 @@
+== mission survey_south_east
+OK   survey_south_east: route clears the buildings 
+OK   survey_south_east: START MISSION accepted 
+OK   survey_south_east: route, waypoints and home drawn in the 3D view 
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)
+  t  174.4 s  phase RETURN           at (   30.1,   149.9,  174.9)
+  t  180.2 s  phase BACK_TRANSITION  at (  -69.7,   133.7,  175.0)
+  t  184.6 s  phase HOME             at (  -89.1,    77.9,  174.7)
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)
+  t  300.4 s  phase DONE             at (  -88.9,     5.4,    0.2)
+OK   survey_south_east: flown path (trail) drawn 582 points
+OK   survey_south_east: panel shows phase, next waypoint, distance and ETA NAV  next WP 5/6  256 m  ETA 45 s
+  300 s of flight in 303 s real time, end phase DONE
+OK   survey_south_east: mission finished and landed (DONE) MISSION LAND: 0.0 m above home
+OK   survey_south_east: landed within 3 m of home 0.03 m
+OK   survey_south_east: every phase seen ['BACK_TRANSITION', 'CLIMB', 'DONE', 'HOME', 'LAND', 'NAV', 'RETURN', 'TAKEOFF', 'TRANSITION']
+OK   survey_south_east: all waypoints reached 6/6
+OK   survey_south_east: cross-track on straight parts mean < 3 m, max < 10 m mean 0.92 m, 95% 2.68 m, max 9.08 m
+OK   survey_south_east: overshoot after a normal corner (up to 100 deg) < 30 m max 21.8 m; every leg (turn deg, 180 = U-turn: overshoot m): 141: 59, 90: 19, 90: 22, 90: 20, 90: 22, 75: 15
+OK   survey_south_east: altitude on straight parts within 5 m of the target max 0.8 m
+OK   survey_south_east: never lower than 15 m above a building it flew over closest 29.3 m
+OK   survey_south_east: no wing stall in plane flight max 0.00
+OK   survey_south_east: bank never over the 35 deg limit in plane flight max 30.9 deg
+  survey_south_east: DONE, 300 s, landed 0.03 m from home, cross-track all mean 18.3 / max 93.8 m, straight mean 0.9 / max 9.1 m, corner overshoot max 21.8 m, Q-ASSIST 0.0 s
+== mission survey_south_east_abort
+OK   survey_south_east_abort: route clears the buildings 
+OK   survey_south_east_abort: START MISSION accepted 
+OK   survey_south_east_abort: route, waypoints and home drawn in the 3D view 
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)
+  t  102.2 s  ABORT (RETURN HOME) pressed
+  t  102.2 s  phase RETURN           at (   43.6,  -349.0,  174.8)
+  t  119.4 s  phase BACK_TRANSITION  at (  -39.2,  -114.7,  177.5)
+  t  124.9 s  phase HOME             at (  -74.0,   -45.4,  177.5)
+  t  139.4 s  phase LAND             at (  -88.9,     5.6,  177.5)
+  t  237.6 s  phase DONE             at (  -88.9,     5.4,    0.2)
+OK   survey_south_east_abort: flown path (trail) drawn 461 points
+OK   survey_south_east_abort: panel shows phase, next waypoint, distance and ETA NAV  next WP 2/6  294 m  ETA 99 s
+  238 s of flight in 240 s real time, end phase DONE
+OK   survey_south_east_abort: mission finished and landed (DONE) MISSION LAND: 0.0 m above home
+OK   survey_south_east_abort: landed within 3 m of home 0.03 m
+OK   survey_south_east_abort: every phase seen ['BACK_TRANSITION', 'CLIMB', 'DONE', 'HOME', 'LAND', 'NAV', 'RETURN', 'TAKEOFF', 'TRANSITION']
+OK   survey_south_east_abort: ABORT flew home after waypoint 2 (no more waypoints) 2/6
+OK   survey_south_east_abort: cross-track on straight parts mean < 3 m, max < 10 m mean 1.23 m, 95% 8.80 m, max 9.07 m
+OK   survey_south_east_abort: overshoot after a normal corner (up to 100 deg) < 30 m max 11.5 m; every leg (turn deg, 180 = U-turn: overshoot m): 141: 59, 20: 12
+OK   survey_south_east_abort: altitude on straight parts within 5 m of the target max 0.8 m
+OK   survey_south_east_abort: never lower than 15 m above a building it flew over closest 29.3 m
+OK   survey_south_east_abort: no wing stall in plane flight max 0.00
+OK   survey_south_east_abort: bank never over the 35 deg limit in plane flight max 30.8 deg
+  survey_south_east_abort: DONE, 238 s, landed 0.03 m from home, cross-track all mean 18.5 / max 62.8 m, straight mean 1.2 / max 9.1 m, corner overshoot max 11.5 m, Q-ASSIST 0.0 s
+RESULT: all passed

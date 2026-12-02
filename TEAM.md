@@ -31,6 +31,7 @@ They use relative paths, so the project works from any folder.
 | `assets/drone_city.usd` (the scene) | **A** | Binary file, git cannot merge it. Say in the chat before you change it |
 | `project.cfg`, `scripts/paths.py`, `scripts/config.sh`, `TEAM.md` | both | Change only in a pull request that the other person checks |
 | `logs/` | everyone | Results only. Do not edit by hand |
+| `missions/*.json` (autonomous missions) | both | Add new files freely; change someone else's mission only after asking |
 
 ## 3. How to add a new feature (without touching drone.py)
 
@@ -66,3 +67,21 @@ git push -u origin b/replay
 A merge conflict shows up in a text file? Open the file, keep the right lines, delete the `<<<<<<<`, `=======` and `>>>>>>>` lines,
 then `git add` and `git commit`. Conflict in `drone_city.usd`? Do not merge it. Keep one version (`git checkout --theirs` or
 `--ours`), and make the other person's scene change again by hand.
+
+## 6. What the drone can do now (Stage 4.8) and how to test it
+
+Full details: `HANDOFF.md`. Short version:
+
+- Panel buttons: **HOVER / TRANSITION / PLANE** (TRANSITION was called AUTO before), **PROTECTIONS ON/OFF**,
+  **Mission** drop-down + **START MISSION** + **ABORT (RETURN HOME)**.
+- A mission = a JSON file in `missions/` (see `missions/README.md`). It flies: VTOL take-off -> climb -> transition ->
+  waypoints -> home -> back-transition -> VTOL landing.
+- Tests (Isaac Sim python, no window; run at most 2 at the same time, the GPU memory is not enough for more):
+  ```bash
+  ~/isaacsim62/bin/python3 scripts/test_stage4.py                 # logging + TRANSITION
+  ~/isaacsim62/bin/python3 scripts/test_hover_compare.py check scripts/drone.py
+  ~/isaacsim62/bin/python3 scripts/test_protections.py            # protections OFF vs ON
+  ~/isaacsim62/bin/python3 scripts/test_missions.py               # all missions, start to finish
+  python3 scripts/plane_audit.py                                  # 37 plane checks, run it alone
+  ```
+  Before you merge a change that touches flight, all of them must still pass.

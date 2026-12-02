@@ -38,3 +38,10 @@
 - Make a backup copy before you change assets/drone_city.usd.
 - Never write /home/... paths in code: use scripts/paths.py (Python) or scripts/config.sh (bash).
 - The user is a beginner: explain in simple English, short, step by step. Never write in Russian.
+
+## Status (Stage 4.8, 2026-12-02)
+- Read HANDOFF.md first: stages, panel buttons, missions, test commands.
+- Modes: HOVER / TRANSITION (was AUTO) / PLANE / MISSION. Protections (Stage 4.7) are in CFG["protections"].
+- Missions: missions/*.json, MissionController in drone.py, CFG["mission"]. Test: scripts/test_missions.py.
+- Run at most 2 Isaac Sim test processes at the same time (GPU out of memory otherwise). plane_audit.py runs 4: run it alone.
+- Never kill processes with pkill -f / pgrep -f on a pattern that is also in your own command line: use the PID.
