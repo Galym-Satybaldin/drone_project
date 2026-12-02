@@ -21,7 +21,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 LOG_DIR = paths.LOGS
-MODE_COLORS = {"HOVER": "#4C9BE8", "AUTO": "#F2A93B", "PLANE": "#5CB85C"}
+MODE_COLORS = {"HOVER": "#4C9BE8", "TRANSITION": "#F2A93B", "AUTO": "#F2A93B", "PLANE": "#5CB85C", "MISSION": "#9B59B6"}   # AUTO = old logs
 
 
 def newest_log():
@@ -42,12 +42,12 @@ def load(path):
         try:
             cols[k] = np.array([float(v) if v != "" else np.nan for v in vals])
         except ValueError:
-            cols[k] = np.array(vals)          # text columns: mode, auto_phase, status
+            cols[k] = np.array(vals)          # text columns: mode, transition_phase (auto_phase in old logs), status
     return cols
 
 
 def shade_modes(ax, t, mode):
-    """Coloured background: blue = HOVER, orange = AUTO (transition), green = PLANE."""
+    """Coloured background: blue = HOVER, orange = TRANSITION (AUTO in old logs), purple = MISSION, green = PLANE."""
     start = 0
     for i in range(1, len(t) + 1):
         if i == len(t) or mode[i] != mode[start]:
@@ -130,9 +130,9 @@ def main():
     save(fig, base, "motors", out)
 
     fig, (a1, a2) = figure(f"Mode and control surfaces - {name}", d, 2)
-    levels = {"HOVER": 0, "AUTO": 1, "PLANE": 2}
+    levels = {"HOVER": 0, "TRANSITION": 1, "AUTO": 1, "PLANE": 2, "MISSION": 3}
     a1.step(t, [levels.get(m, np.nan) for m in d["mode"]], where="post", color="black", label="mode")
-    a1.set_yticks([0, 1, 2], ["HOVER", "AUTO", "PLANE"])
+    a1.set_yticks([0, 1, 2, 3], ["HOVER", "TRANSITION", "PLANE", "MISSION"])
     a1.set_ylim(-0.5, 2.5)
     a4 = a1.twinx()
     a4.plot(t, d["transition_pct"], color="orange", label="transition % (weight carried by the wing)")

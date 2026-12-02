@@ -207,7 +207,7 @@ def main():
     fig.savefig(p("compare_summary.png"), dpi=110)
     plt.close(fig)
 
-    # ---------- 4. AUTO flight: the transition must still work
+    # ---------- 4. TRANSITION flight: the transition must still work
     fig, axs = plt.subplots(3, 1, figsize=(13, 9), sharex=True)
     for tag in ("before", "after"):
         if not os.path.exists(p(f"{tag}_auto.csv")):
@@ -222,7 +222,7 @@ def main():
         ax.grid(True, alpha=0.3)
         ax.legend(loc="upper left")
     axs[-1].set_xlabel("time (s)")
-    fig.suptitle("AUTO: take off -> PLANE -> HOVER button (transition must still work)")
+    fig.suptitle("TRANSITION: take off -> PLANE -> HOVER button (transition must still work)")
     fig.tight_layout()
     fig.savefig(p("compare_auto.png"), dpi=110)
     plt.close(fig)

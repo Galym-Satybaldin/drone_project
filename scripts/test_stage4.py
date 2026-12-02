@@ -62,8 +62,8 @@ try:
     ok("hover values make sense (height ~2 m, motors carry the weight)", abs(alt[-1] - 2) < 0.2 and abs(thr[-1].sum() - c.params["m"] * 9.81) < 3, f"alt {alt[-1]:.2f}, thrust sum {thr[-1].sum():.1f} N, weight {c.params['m'] * 9.81:.1f} N")
     ok("label says where the last log is", os.path.basename(f[0]) in c.rec_label.text, repr(c.rec_label.text))
 
-    say("== AUTO: take off, climb, transition to PLANE")
-    t0 = time.time(); click("AUTO")
+    say("== TRANSITION: take off, climb, transition to PLANE")
+    t0 = time.time(); click("TRANSITION")
     for _ in range(150):
         sec(1)
         if c.flight_mode == "PLANE" and c.rec.t > 3: break
@@ -72,10 +72,10 @@ try:
     f = files(); ok("a second, new file for the second Play", len(f) == 2, f)
     rows = read(f[-1])
     modes = [r["mode"] for r in rows]; tr = np.array([float(r["transition_pct"]) for r in rows])
-    phases = sorted(set(r["auto_phase"] for r in rows if r["auto_phase"]))
-    say(f"  {len(rows)} rows, modes seen {sorted(set(modes))}, AUTO phases {phases}")
-    ok("log shows AUTO then PLANE", "AUTO" in modes and modes[-1] == "PLANE" and modes.index("PLANE") > modes.index("AUTO"))
-    ok("AUTO phases logged", {"CLIMB", "FORWARD"} <= set(phases), phases)
+    phases = sorted(set(r["transition_phase"] for r in rows if r["transition_phase"]))
+    say(f"  {len(rows)} rows, modes seen {sorted(set(modes))}, TRANSITION phases {phases}")
+    ok("log shows TRANSITION then PLANE", "TRANSITION" in modes and modes[-1] == "PLANE" and modes.index("PLANE") > modes.index("TRANSITION"))
+    ok("TRANSITION phases logged", {"CLIMB", "FORWARD"} <= set(phases), phases)
     ok("transition % goes from ~0 to 100", tr[:20].max() < 10 and tr[-1] == 100, f"start max {tr[:20].max():.1f}, end {tr[-1]:.1f}")
     a = [r for r in rows if r["mode"] == "PLANE"][-1]
     ok("plane values make sense", float(a["airspeed_mps"]) > 15 and float(a["pusher_thrust_N"]) > 1 and float(a["pusher_throttle_pct"]) > 5 and float(a["altitude_m"]) > 100, {k: a[k] for k in ("airspeed_mps", "pusher_throttle_pct", "pusher_thrust_N", "altitude_m", "elevator_deg")})
@@ -86,9 +86,9 @@ try:
     st = dict(p=c.last[0], v=c.vel, R=c.last[1], om=np.zeros(3), yaw=0.0, hit=False)
     N = 20000; tel = c.tel; p = c.last[0]
     c.rec.next = 1e9                     # the time check only (what 2 of 3 steps do)
-    t1 = time.perf_counter(); [c.rec.add(1 / 60, "AUTO", "FORWARD", 50.0, tel, p) for _ in range(N)]; skip = (time.perf_counter() - t1) / N
+    t1 = time.perf_counter(); [c.rec.add(1 / 60, "TRANSITION", "FORWARD", 50.0, tel, p) for _ in range(N)]; skip = (time.perf_counter() - t1) / N
     c.rec.next = 0.0; c.rec.c = dict(c.rec.c, rate_hz=1e12)   # every call writes a row
-    t1 = time.perf_counter(); [c.rec.add(1 / 60, "AUTO", "FORWARD", 50.0, tel, p) for _ in range(N)]; write = (time.perf_counter() - t1) / N
+    t1 = time.perf_counter(); [c.rec.add(1 / 60, "TRANSITION", "FORWARD", 50.0, tel, p) for _ in range(N)]; write = (time.perf_counter() - t1) / N
     c.rec.c = dict(c.rec.c, rate_hz=20.0)
     step = []
     for _ in range(300):

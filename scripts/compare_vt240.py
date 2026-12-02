@@ -81,7 +81,7 @@ def main():
     fig.savefig(p("compare_vt240_polar.png"), dpi=100)
     plt.close(fig)
 
-    # ---------- 2. AUTO transition: when do the lift motors stop
+    # ---------- 2. TRANSITION: when do the lift motors stop
     fig, axs = plt.subplots(2, 1, figsize=(13, 7), sharex=True)
     for t in tags:
         d = load(p(f"{t}_auto.csv"))
@@ -101,7 +101,7 @@ def main():
     for ax in axs:
         ax.grid(True, alpha=0.3)
         ax.legend(fontsize=8, loc="upper left")
-    fig.suptitle("AUTO: take off, climb, transition to plane flight")
+    fig.suptitle("TRANSITION: take off, climb, transition to plane flight")
     fig.tight_layout()
     fig.savefig(p("compare_vt240_auto.png"), dpi=100)
     plt.close(fig)

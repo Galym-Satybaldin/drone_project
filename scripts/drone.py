@@ -38,8 +38,8 @@ _DRONE_SIM_CONFIG = {
         "tilt_jerk": 4.0,          # m/s3: how fast the tilt command may change (about 23 deg/s)
         "vel": 1.0, "int": 0.3,    # speed error -> acceleration. "int" balances the drag
     },
-    "max_tilt": 20.0,              # AUTO transition only: the most tilt it may use
-    "max_jerk": 12.0,              # AUTO transition only: how fast its tilt command may change, m/s3
+    "max_tilt": 20.0,              # TRANSITION only: the most tilt it may use
+    "max_jerk": 12.0,              # TRANSITION only: how fast its tilt command may change, m/s3
     "climb_speed": 2.0,            # m/s
     "yaw_rate": 30.0,              # deg/s
     "yaw_accel": 15.0,             # deg/s2. Reaction torque is weak, so yaw is slow (Izz 3.6 kg*m2)
@@ -230,13 +230,13 @@ _DRONE_SIM_CONFIG = {
     # temporary test start. The tallest building is 148.3 m, so 150 m is NOT safe
     "launch": {"position": (-400.0, 5.4, 200.0), "heading": 0.0},
 
-    # ---------- STAGE 3: transition between HOVER and PLANE (buttons HOVER / AUTO / PLANE)
+    # ---------- STAGE 3: transition between HOVER and PLANE (buttons HOVER / TRANSITION / PLANE)
     "transition": {
         "stall_speed": None,       # m/s. None = the value calculated from the wing (printed in the Console)
         "blend_start": None,       # m/s: the wing starts to help. None = 0.6 x stall speed
         "full_plane_speed": 17.0,  # [E] m/s: lift motors may stop only above this airspeed (stall 15.3 m/s + margin).
                                    #     None = 1.2 x stall speed (at most cruise - 1)
-        "altitude": 160.0,         # AUTO climbs to this height first (the tallest building is 148.3 m)
+        "altitude": 160.0,         # TRANSITION climbs to this height first (the tallest building is 148.3 m)
         "min_alt": 30.0,           # PLANE button in hover: climbs to this height first if lower
         "climb_speed": 4.0,        # m/s, automatic climb
         "throttle": 1.0,           # pusher throttle while speeding up (1 = full)
@@ -751,7 +751,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
     # ======================= CONTROLLERS =======================
     # A controller has: reset(), start(state), update(state, pilot, dt). It only sets actuator commands.
-    # AutoController (STAGE 3) uses HOVER and PLANE together and blends them by airspeed.
+    # TransitionController (STAGE 3) uses HOVER and PLANE together and blends them by airspeed.
     class HoverController:
         """Joystick = speed, reached by tilting. Altitude PID + attitude PID -> motor mixer."""
 
@@ -796,7 +796,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             cy, sy = math.cos(yaw), math.sin(yaw)
             to_h = lambda w: np.array([cy * w[0] + sy * w[1], -sy * w[0] + cy * w[1]])   # world -> heading
             to_w = lambda h: np.array([cy * h[0] - sy * h[1], sy * h[0] + cy * h[1]])    # heading -> world
-            if self.v_ref is None:           # start from the real speed (also after AUTO / PLANE)
+            if self.v_ref is None:           # start from the real speed (also after TRANSITION / PLANE)
                 self.v_ref, self.a_ref = v[:2].copy(), np.zeros(2)
             if np.any(stick):
                 self.hold_xy = None
@@ -966,7 +966,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.servos.angle = self.servos.cmd.copy()
 
         def update(self, st, pilot, dt, assist=True):
-            """assist=False: called by the AUTO transition (it runs the lift motors itself)."""
+            """assist=False: called by the TRANSITION (it runs the lift motors itself)."""
             P = CFG["protections"]
             on = bool(P["enabled"])
             if st["hit"] or self.mode.startswith("CRASHED") or not (
@@ -1004,7 +1004,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             return why, self.q_t >= qa["delay"]
 
         def q_begin(self, st, why):
-            """Lift motors start: the hover controller starts from this state (like AUTO coming back from PLANE)."""
+            """Lift motors start: the hover controller starts from this state (like TRANSITION coming back from PLANE)."""
             hv = self.hover
             hv.start_from_ground(st)
             hv.hold_xy, hv.mode = None, "HOVER"
@@ -1015,7 +1015,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         def q_fly(self, st, pilot, dt, why):
             """Plane autopilot (wings level, height hold, TECS speed) + lift motors that carry what the wing does not
-            and hold the attitude. The same mix as the AUTO transition (STAGE 3)."""
+            and hold the attitude. The same mix as the TRANSITION (STAGE 3)."""
             qa, q, hv, R = CFG["protections"]["q_assist"], self.q, self.hover, st["R"]
             calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0)
             if hv.hold_z is not None:
@@ -1170,8 +1170,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                    + c["ari"] * k * w[0] - c["yaw_ff"] * k * turn[2] - self.int_b)    # STAGE 4.6: coordination
             self.servos.cmd = np.clip([ail, -ail, ele, rud], -self.servos.max, self.servos.max)
 
-    class AutoController:
-        """STAGE 3: transition between hover and plane flight (the pilot only presses HOVER / AUTO / PLANE).
+    class TransitionController:
+        """STAGE 3: transition between hover and plane flight (the pilot only presses HOVER / TRANSITION / PLANE).
         Forward: (climb) -> pusher on, the lift motors hold the height and the attitude while the wing takes
         over as the speed grows -> lift motors fade out -> PLANE.
         Back: pusher off, the lift motors spin up and hold the height while the drone slows down -> HOVER."""
@@ -1184,8 +1184,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.reset()
 
         def reset(self):
-            self.phase, self.req, self.came_from, self.finished = None, "AUTO", "HOVER", None
-            self.mode, self.t, self.t_lift, self.climb_to, self.thr = "AUTO", 0.0, 0.0, None, 0.0
+            self.phase, self.req, self.came_from, self.finished = None, "TRANSITION", "HOVER", None
+            self.mode, self.t, self.t_lift, self.climb_to, self.thr = "TRANSITION", 0.0, 0.0, None, 0.0
             self.protect = False
 
         @property
@@ -1197,12 +1197,12 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             return self.hover.att_cmd if self.phase not in (None, "CRASHED") else None
 
         def start(self, st):
-            """Play pressed in AUTO: start like hover (on the ground), then climb and go forward."""
+            """Play pressed in TRANSITION: start like hover (on the ground), then climb and go forward."""
             self.reset()
             self.hover.start(st)
 
         def request(self, kind, came_from):
-            """kind = the button: AUTO / PLANE / HOVER. came_from = the flight mode before it."""
+            """kind = the button: TRANSITION / PLANE / HOVER. came_from = the flight mode before it."""
             self.req, self.came_from, self.finished = kind, came_from, None
 
         def wing(self, st):
@@ -1223,11 +1223,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 pitch = math.asin(float(np.clip(st["R"][2, 0], -1, 1)))
                 hv.a = -G * math.tan(pitch) * np.array([math.cos(st["yaw"]), math.sin(st["yaw"])])
                 self.thr = self.pusher.throttle
-            self.came_from = "AUTO"
+            self.came_from = "TRANSITION"
             if kind == "HOVER":
                 self.phase, self.t = "BACK", 0.0
             elif self.phase not in ("FORWARD", "FADE"):
-                goal = c["altitude"] if kind == "AUTO" else c["min_alt"]
+                goal = c["altitude"] if kind == "TRANSITION" else c["min_alt"]
                 if st["p"][2] < goal - 1.0:
                     self.phase, self.climb_to, self.t = "CLIMB", float(goal), 0.0
                 else:
@@ -1252,7 +1252,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             if self.phase == "CLIMB":        # like hover: holds the position, Q / E still turn the nose
                 vz = c["climb_speed"] * float(np.clip((self.climb_to - st["p"][2]) / 4.0, 0.2, 1.0))
                 hv.update(st, dict(pilot, stick=np.zeros(2), climb=vz / CFG["climb_speed"]), dt)
-                self.mode = f"AUTO: CLIMB TO {self.climb_to:.0f} m  (Q / E = heading)"
+                self.mode = f"TRANSITION: CLIMB TO {self.climb_to:.0f} m  (Q / E = heading)"
                 if hv.mode.startswith("CRASHED"):
                     return self.crash(hv.mode)
                 if st["p"][2] > self.climb_to - 0.5:
@@ -1276,9 +1276,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
             if self.phase == "FORWARD":
                 self.thr = min(c["throttle"], self.thr + c["throttle_rate"] * dt)
-                self.mode = f"AUTO: SPEEDING UP {V:.1f} / {self.v1:.1f} m/s, lift motors {100 * share:.0f}%"
+                self.mode = f"TRANSITION: SPEEDING UP {V:.1f} / {self.v1:.1f} m/s, lift motors {100 * share:.0f}%"
                 if self.t > c["timeout"]:
-                    self.mode = f"AUTO: TOO SLOW ({V:.1f} m/s) - more pusher thrust needed"
+                    self.mode = f"TRANSITION: TOO SLOW ({V:.1f} m/s) - more pusher thrust needed"
                 self.t_lift = self.t_lift + dt if V >= self.v1 and share < c["lift_off_share"] else 0.0
                 if self.t_lift > 0.5:
                     self.phase, self.t = "FADE", 0.0
@@ -1289,7 +1289,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     return
                 k = max(0.0, 1.0 - self.t / c["fade_time"])
                 self.motors.cmd = self.motors.cmd * k
-                self.mode = f"AUTO: LIFT MOTORS OFF {100 * k:.0f}%"
+                self.mode = f"TRANSITION: LIFT MOTORS OFF {100 * k:.0f}%"
                 if k <= 0.0:                 # plane flight: the pilot flies with the plane controls
                     self.motors.off()
                     pl.reset()
@@ -1297,7 +1297,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     self.phase, self.finished = None, "PLANE"
             elif self.phase == "BACK":
                 self.thr = 0.0
-                self.mode = f"AUTO: SLOWING DOWN {V:.1f} m/s, lift motors {100 * share:.0f}%"
+                self.mode = f"TRANSITION: SLOWING DOWN {V:.1f} m/s, lift motors {100 * share:.0f}%"
                 if V < self.v0:              # hover: brakes to a stop and holds the position
                     hv.hold_xy = None
                     self.servos.cmd = np.zeros(4)
@@ -1307,7 +1307,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     class FlightLog:
         """STAGE 4: writes one CSV row every 1/rate_hz s of simulation time while Play runs.
         Rows are kept in memory and written to the file once per second, so the physics step stays fast."""
-        COLUMNS = ("time_s", "mode", "auto_phase", "transition_pct", "status",
+        COLUMNS = ("time_s", "mode", "transition_phase", "transition_pct", "status",
                    "x_m", "y_m", "z_m", "altitude_m", "climb_mps", "airspeed_mps", "ground_speed_mps",
                    "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg", "roll_cmd_deg", "pitch_cmd_deg",
                    "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
@@ -1419,7 +1419,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.launch_n = self.tidy_n = 0  # frame counters: launch steps, clean-up after Stop
             self.surf_sent = None
             self.models, self.controllers = [], {}
-            self.flight_mode = "HOVER"       # STAGE 3: HOVER / AUTO / PLANE
+            self.flight_mode = "HOVER"       # STAGE 3: HOVER / TRANSITION / PLANE
             self.tel, self.bars, self.tel_labels = None, {}, {}
             self.rec, self.rec_label = FlightLog(), None   # STAGE 4
             self.surf_test = None            # STAGE 4.3: time in the surface test (None = off)
@@ -1555,10 +1555,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             if not 0 < v0 < v1:
                 raise ValueError("transition: blend_start must be lower than full_plane_speed")
             self.controllers = {"HOVER": hover, "PLANE": plane,
-                                "AUTO": AutoController(hover, plane, self.motors, self.pusher, self.servos, self.aero,
+                                "TRANSITION": TransitionController(hover, plane, self.motors, self.pusher, self.servos, self.aero,
                                                        m_sum, self.trim, (v0, v1))}
             print(f"[DRONE] TRANSITION: the wing starts to help at {v0:.1f} m/s, lift motors stop above {v1:.1f} m/s "
-                  f"(stall {vs:.1f} m/s). AUTO climbs to {tc['altitude']:.0f} m first")
+                  f"(stall {vs:.1f} m/s). TRANSITION climbs to {tc['altitude']:.0f} m first")
             plane.hover, plane.aero, plane.m = hover, self.aero, m_sum          # STAGE 4.7: Q-ASSIST, TECS
             plane.v_stall, plane.v_blend, plane.v_full = vs, v0, v1
             pr = CFG["protections"]
@@ -1629,11 +1629,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         # ======================= STAGE 3: MODE BUTTONS =======================
         def set_mode(self, m):
-            """HOVER / AUTO / PLANE buttons. In flight the change goes through AutoController (smooth transition)."""
+            """HOVER / TRANSITION / PLANE buttons. In flight the change goes through TransitionController (smooth transition)."""
             if not self.ctrl or self.launch_n:
                 return
+            if m == "AUTO":                  # STAGE 4.8: old name of TRANSITION (AUTO = mission mode in ArduPilot)
+                m = "TRANSITION"
             tl = omni.timeline.get_timeline_interface()
-            auto, cur = self.controllers["AUTO"], self.flight_mode
+            auto, cur = self.controllers["TRANSITION"], self.flight_mode
             if tl.is_stopped():
                 if m == "PLANE":             # there is no runway: start in the air at cruise speed
                     self.launch()
@@ -1644,22 +1646,22 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.flight_mode, self.ctrl = m, self.controllers[m]
                 self.reset()
                 print(f"[DRONE] mode {m}")
-                if m == "AUTO":              # take off, climb and go into plane flight
+                if m == "TRANSITION":              # take off, climb and go into plane flight
                     tl.play()
                 return
-            if cur == "AUTO" and auto.phase == "CRASHED":
+            if cur == "TRANSITION" and auto.phase == "CRASHED":
                 return
             if m == "HOVER":
                 if cur == "HOVER":
                     return
-                if cur == "AUTO" and auto.phase == "CLIMB":      # still slow: hover holds this height
+                if cur == "TRANSITION" and auto.phase == "CLIMB":      # still slow: hover holds this height
                     self.flight_mode, self.ctrl = "HOVER", self.controllers["HOVER"]
                     self.controllers["HOVER"].hold_z = float(self.last[0][2]) if self.last else None
                     return
-            elif cur == "PLANE":             # AUTO / PLANE while flying as a plane: nothing to do
+            elif cur == "PLANE":             # TRANSITION / PLANE while flying as a plane: nothing to do
                 return
             auto.request(m, cur)
-            self.flight_mode, self.ctrl = "AUTO", auto
+            self.flight_mode, self.ctrl = "TRANSITION", auto
             print(f"[DRONE] {m} pressed: transition from {cur}")
 
         # ======================= TEST LAUNCH =======================
@@ -1810,7 +1812,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
             self.read_keys()                 # keys are polled on EVERY physics step
             self.ctrl.update(dict(p=p, v=v, R=R, om=om, yaw=yaw, hit=hit), self.pilot(yaw), dt)
-            auto = self.controllers.get("AUTO")
+            auto = self.controllers.get("TRANSITION")
             if self.ctrl is auto and auto.finished:          # STAGE 3: the transition is over
                 self.flight_mode, self.ctrl = auto.finished, self.controllers[auto.finished]
                 auto.finished = None
@@ -1848,13 +1850,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
 
         def transition(self):
-            """STAGE 4: AUTO phase and how far the change to plane flight is, in %:
+            """STAGE 4: TRANSITION phase and how far the change to plane flight is, in %:
             the part of the weight that the lift motors do NOT carry (HOVER = 0, PLANE = 100)."""
             if self.flight_mode == "PLANE":
                 return "", 100.0
             if self.flight_mode == "HOVER":
                 return "", 0.0
-            auto = self.controllers["AUTO"]
+            auto = self.controllers["TRANSITION"]
             share = float(self.motors.thrust.sum()) / (self.params["m"] * G)
             return auto.phase or "", float(np.clip(100.0 * (1.0 - share), 0.0, 100.0))
 
@@ -1863,7 +1865,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         def test_surfaces(self):
             """Button: moves ailerons, then elevator, then rudder to +-max and back (2 s each), so you can see them.
-            Only in HOVER (in PLANE / AUTO it would upset the flight). After Stop it starts Play in HOVER."""
+            Only in HOVER (in PLANE / TRANSITION it would upset the flight). After Stop it starts Play in HOVER."""
             if not self.ctrl or self.launch_n:
                 return
             tl = omni.timeline.get_timeline_interface()
@@ -2000,7 +2002,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                        + ("-" if t['alpha'] is None else f"{t['alpha']:+.1f} deg"),
                        f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
-                if self.flight_mode in ("PLANE", "AUTO") and not t["mode"].startswith("CRASHED"):
+                if self.flight_mode in ("PLANE", "TRANSITION") and not t["mode"].startswith("CRASHED"):
                     txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else
                                "   OVERSPEED" if t.get("overspeed") else "")
             self.update_rec()
@@ -2361,14 +2363,14 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 bank, pit = c["max_bank"] * x, c["max_pitch"] * y
                 txt = ("WINGS LEVEL" if abs(bank) < 1 else f"BANK {'RIGHT' if bank > 0 else 'LEFT'} {abs(bank):.0f} deg") \
                     + "\n" + ("HOLD ALTITUDE" if abs(pit) < 0.5 else f"NOSE {'UP' if pit > 0 else 'DOWN'} {abs(pit):.0f} deg")
-            auto = self.flight_mode == "AUTO"
+            auto = self.flight_mode == "TRANSITION"
             if auto:
                 txt = "AUTOMATIC TRANSITION\njoystick not used"
             if self.joy_label.text != txt:
                 self.joy_label.text = txt
             k = self.keys | self.kb
             alt = 0 if auto else ("U" in k) - ("D" in k)
-            txt = "ALT + THROTTLE: AUTO" if auto else \
+            txt = "ALT + THROTTLE: TRANSITION" if auto else \
                 ("THROTTLE: " if plane else "ALT: ") + ("UP" if alt > 0 else "DOWN" if alt < 0 else "HOLD")
             if self.alt_label.text != txt:
                 self.alt_label.text = txt
@@ -2452,7 +2454,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                         ui.Button("CAM RIGHT", clicked_fn=lambda: self.rotate_cam(45))
                     hold_row((("YAW LEFT (Q)", "TL"), ("YAW RIGHT (E)", "TR")))
                     with ui.HStack(spacing=5, height=30):        # STAGE 3
-                        for m in ("HOVER", "AUTO", "PLANE"):
+                        for m in ("HOVER", "TRANSITION", "PLANE"):
                             ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
                     self.prot_btn = ui.Button("", height=30, clicked_fn=self.toggle_protections)     # STAGE 4.7
                     self.prot_label = ui.Label("", height=18)
@@ -2496,7 +2498,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.filter_sub = self.inp.subscribe_to_input_events(self.on_key_filter, order=0)
             print("[DRONE] HOVER: joystick = speed (by tilting). Altitude: Page Up / Page Down or arrows (W / S too). Yaw: Q / E. "
                   f"X11 key polling: {'ON' if self.x11.dpy else 'OFF'}")
-            print("[DRONE] Modes: HOVER / AUTO (take off, climb, go into plane flight) / PLANE. "
+            print("[DRONE] Modes: HOVER / TRANSITION (take off, climb, go into plane flight) / PLANE. "
                   "HOVER in plane flight = slow down on the lift motors.")
             print("[DRONE] Ready." if ok else "[DRONE] NOT ready.")
 

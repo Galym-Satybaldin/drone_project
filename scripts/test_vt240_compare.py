@@ -2,7 +2,7 @@
 Usage (Isaac Sim python, no window):  <ISAAC_SIM>/bin/python3 test_vt240_compare.py TAG DRONE_PY
 Writes into logs/vt240/:
     TAG_polar.csv   (level flight at each speed: thrust, lift/drag, throttle, elevator)
-    TAG_auto.csv    (AUTO take-off -> PLANE, every frame: airspeed, lift motors, blade angles)
+    TAG_auto.csv    (TRANSITION take-off -> PLANE, every frame: airspeed, lift motors, blade angles)
     TAG_vmax.csv    (PLANE at full throttle)      TAG_props.png (picture of the stopped lift propellers)
     TAG_result.txt
 """
@@ -59,7 +59,7 @@ try:
     i18 = np.argmin(np.abs(R[:, 0] - 18)); ib = np.nanargmax(R[:, 2])
     say(f"  18 m/s: drag {R[i18, 1]:.1f} N, L/D {R[i18, 2]:.1f}, throttle {R[i18, 3]:.0f}%, elevator {R[i18, 4]:+.1f} deg | "
         f"best L/D {R[ib, 2]:.1f} at {R[ib, 0]:.1f} m/s | full-throttle level speed {vmax:.1f} m/s")
-    say(f"  transition: lift motors may stop above {c.controllers['AUTO'].v1:.1f} m/s")
+    say(f"  transition: lift motors may stop above {c.controllers['TRANSITION'].v1:.1f} m/s")
 
     # ---------------- blade angles measured here, independent of the drone code
     def rot(path):
@@ -82,10 +82,10 @@ try:
             out.append(((BLADE0[n] + math.degrees(math.atan2(q[1, 0], q[0, 0])) + 90) % 180) - 90)
         return np.array(out)
 
-    # ---------------- 2. AUTO: take off -> PLANE, then 15 s more
-    say("== AUTO take-off -> PLANE")
+    # ---------------- 2. TRANSITION: take off -> PLANE, then 15 s more
+    say("== TRANSITION take-off -> PLANE")
     frames, off_speed = [], None
-    c.set_mode("AUTO")
+    c.set_mode("TRANSITION")
     t_end = None
     for i in range(int(150 * 60)):
         app.update()

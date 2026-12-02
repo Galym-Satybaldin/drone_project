@@ -1,0 +1,14 @@
+== mass 14.50 kg, inertia Ixx Iyy Izz = [2.34 1.36 3.61] kg*m2
+== wing + tail + fins + body drag at 5 m/s forward (world axes, N). Nose down = negative pitch
+  pitch   +5 deg: up force   +9.9 N   drag   0.8 N
+  pitch   +0 deg: up force   +4.9 N   drag   0.5 N
+  pitch   -4 deg: up force   +0.9 N   drag   0.5 N
+  pitch  -10 deg: up force   -5.1 N   drag   0.6 N
+  pitch  -20 deg: up force   -9.3 N   drag   2.2 N
+== after_4_8: scripted hover flight (/home/aybergen/drone_project/scripts/drone.py)
+  end: HOVER pos [-64.27 -24.53  16.3 ]
+== attitude step test
+== TRANSITION -> PLANE -> HOVER
+  reached PLANE after 57 s, airspeed 20.3
+  end: HOVER HOVER speed 0.01 alt 160.5
+DONE

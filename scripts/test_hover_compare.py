@@ -3,7 +3,7 @@ Usage (Isaac Sim python, no window):
     <ISAAC_SIM>/bin/python3 test_hover_compare.py TAG DRONE_PY
 TAG = before or after. Writes into logs/hover_compare/:
     TAG_maneuver.csv  (flight log, 20 Hz)    TAG_frames.csv (every physics frame: speed, attitude, command)
-    TAG_step.csv      (attitude step test)   TAG_auto.csv   (AUTO to PLANE and back to HOVER)
+    TAG_step.csv      (attitude step test)   TAG_auto.csv   (TRANSITION to PLANE and back to HOVER)
     TAG_result.txt
 """
 import os, sys, shutil, math, builtins, glob, csv
@@ -93,9 +93,9 @@ try:
     with open(OUT + f"{TAG}_step.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow(("t", "step", "roll_cmd", "pitch_cmd", "roll", "pitch")); w.writerows(rows)
 
-    # ---------------- 3. AUTO to PLANE, then HOVER again (the transition must still work)
-    say("== AUTO -> PLANE -> HOVER")
-    frames.clear(); c.set_mode("AUTO")
+    # ---------------- 3. TRANSITION to PLANE, then HOVER again (the transition must still work)
+    say("== TRANSITION -> PLANE -> HOVER")
+    frames.clear(); c.set_mode("TRANSITION")
     for _ in range(150):
         sec(1, "auto")
         if c.flight_mode == "PLANE": break
