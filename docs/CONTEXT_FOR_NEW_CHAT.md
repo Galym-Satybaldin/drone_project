@@ -4,7 +4,7 @@ Paste this whole file at the start of a new chat. It explains the project, what 
 
 ## 1. Who we are and how to help us
 - Students working on a dissertation. We are beginners in Isaac Sim.
-- We write in English or Russian (often short, with typos). Answer in the language we used, in simple words.
+- We write in English (often short, with typos). Always answer in simple English only, never in Russian.
 - We like: short numbered steps, ONE command or ONE button instead of many manual steps.
 - Always say WHERE to paste something: "Ubuntu terminal" or "Claude Code" or "Isaac Sim -> Window -> Script Editor".
 - Most coding is done by **Claude Code** in the terminal. In a chat, the usual job is: explain things, review Claude Code's reports, and write the next message for Claude Code.
