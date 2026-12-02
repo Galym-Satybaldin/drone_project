@@ -131,6 +131,13 @@ _DRONE_SIM_CONFIG = {
         "fade_time": 1.5,          # s, lift motors slow down smoothly to zero
         "timeout": 40.0,           # s: speeding up takes longer -> message on the panel
     },
+
+    # ---------- STAGE 4: flight data log (a CSV file for every Play)
+    "flight_log": {
+        "enabled": True,
+        "rate_hz": 20.0,           # rows per second of simulation time
+        "folder": "/home/aybergen/drone_project/logs",
+    },
 }
 
 
@@ -170,7 +177,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     TRAVEL = (JOY - KNOB) / 2 - 2            # ручка целиком остаётся внутри круга
     DEAD = 0.08                              # мёртвая зона в центре
     JOY_W, JOY_H = 212, 284
-    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 519, 653
+    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 542, 676
     # окна, при которых W/S управляют дроном (в остальных может идти набор текста)
     WS_WINDOWS = ("Viewport", "Drone Control", "Drone Joystick")
     DIRS = ("FORWARD", "FORWARD-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FORWARD-LEFT")
@@ -881,6 +888,85 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     self.phase, self.finished = None, "HOVER"
             self.pusher.throttle = self.thr
 
+    class FlightLog:
+        """STAGE 4: writes one CSV row every 1/rate_hz s of simulation time while Play runs.
+        Rows are kept in memory and written to the file once per second, so the physics step stays fast."""
+        COLUMNS = ("time_s", "mode", "auto_phase", "transition_pct", "status",
+                   "x_m", "y_m", "z_m", "altitude_m", "climb_mps", "airspeed_mps", "ground_speed_mps",
+                   "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg",
+                   "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
+                   "pusher_throttle_pct", "pusher_thrust_N",
+                   "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg")
+
+        def __init__(self):
+            self.c = CFG.get("flight_log", {})
+            self.f, self.path, self.rows, self.err = None, None, [], None
+            self.t = self.next = self.n = 0
+
+        @property
+        def on(self):
+            return self.f is not None
+
+        def open(self):
+            import datetime
+            os.makedirs(self.c["folder"], exist_ok=True)
+            stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+            self.path = os.path.join(self.c["folder"], f"flight_{stamp}.csv")
+            k = 1
+            while os.path.exists(self.path):          # two Plays in the same second
+                k += 1
+                self.path = os.path.join(self.c["folder"], f"flight_{stamp}_{k}.csv")
+            self.f = open(self.path, "w", buffering=1 << 16)
+            self.f.write(",".join(self.COLUMNS) + "\n")
+            self.t, self.next, self.n, self.rows = 0.0, 0.0, 0, []
+            print("[DRONE] REC: logging to", self.path)
+
+        def add(self, dt, flight_mode, phase, trans, tel, p):
+            """Called on every physics step. Writes a row when 1/rate_hz s has passed."""
+            if not self.c.get("enabled", True) or self.err:
+                return
+            try:
+                if self.f is None:
+                    self.open()
+                else:
+                    self.t += dt
+                if self.t + 1e-6 < self.next:
+                    return
+                self.next += 1.0 / self.c["rate_hz"]
+                t = tel
+                status = t["mode"].replace(",", ";").replace("\n", " ")
+                aoa = "" if t["alpha"] is None else f"{t['alpha']:.2f}"
+                self.rows.append(
+                    f"{self.t:.3f},{flight_mode},{phase},{trans:.1f},{status},"
+                    f"{p[0]:.3f},{p[1]:.3f},{p[2]:.3f},{t['alt']:.3f},{t['vz']:.3f},{t['airspeed']:.3f},{t['speed']:.3f},"
+                    f"{t['roll']:.2f},{t['pitch']:.2f},{t['yaw']:.2f},{aoa},"
+                    "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["thrust"])
+                    + f"{100 * t['throttle']:.1f},{t['push']:.2f},"
+                    "{:.2f},{:.2f},{:.2f},{:.2f}\n".format(*t["surf"]))
+                self.n += 1
+                if len(self.rows) >= self.c["rate_hz"]:      # about once per second
+                    self.flush()
+            except Exception as e:                           # logging must never stop the flight
+                self.err = repr(e)
+                carb.log_error(f"[DRONE] REC stopped: {e!r}")
+                self.close()
+
+        def flush(self):
+            if self.f and self.rows:
+                self.f.write("".join(self.rows))
+                self.rows = []
+
+        def close(self):
+            if self.f is None:
+                return
+            try:
+                self.flush()
+                self.f.close()
+                print(f"[DRONE] REC saved: {self.n} rows, {self.t:.1f} s -> {self.path}")
+            except Exception as e:
+                carb.log_error(f"[DRONE] REC close: {e!r}")
+            self.f = None
+
     class DroneSim:
         def __init__(self):
             self.keys = set()            # кнопки запасной панели
@@ -913,6 +999,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.models, self.controllers = [], {}
             self.flight_mode = "HOVER"       # STAGE 3: HOVER / AUTO / PLANE
             self.tel, self.bars, self.tel_labels = None, {}, {}
+            self.rec, self.rec_label = FlightLog(), None   # STAGE 4
             self.spin_sent = None
             self.swing_to = 0.0
             self.swing = 0.0
@@ -1309,6 +1396,18 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             alpha=math.degrees(math.atan2(-vb[2], vb[0])) if air > 3.0 else None,
                             throttle=self.pusher.throttle, push=self.pusher.thrust, stall=self.aero.stall,
                             protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle))
+            self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
+
+        def transition(self):
+            """STAGE 4: AUTO phase and how far the change to plane flight is, in %:
+            the part of the weight that the lift motors do NOT carry (HOVER = 0, PLANE = 100)."""
+            if self.flight_mode == "PLANE":
+                return "", 100.0
+            if self.flight_mode == "HOVER":
+                return "", 0.0
+            auto = self.controllers["AUTO"]
+            share = float(self.motors.thrust.sum()) / (self.params["m"] * G)
+            return auto.phase or "", float(np.clip(100.0 * (1.0 - share), 0.0, 100.0))
 
         def spin_props(self):
             """Visual propeller speed, proportional to thrust (joint velocity drives)."""
@@ -1353,6 +1452,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
                 if self.flight_mode in ("PLANE", "AUTO") and not t["mode"].startswith("CRASHED"):
                     txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else "")
+            self.update_rec()
             for lab, x in zip((self.label, *self.tel_labels.values()), txt):
                 if lab.text != x:
                     lab.text = x
@@ -1362,7 +1462,25 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 bar.width = ui.Percent(max(0.5, min(100.0, 100 * part)))
                 lab.text = f"{f:5.1f} N  {100 * part:3.0f}%"
 
+        def update_rec(self):
+            """STAGE 4: red REC while a flight log is written, grey when not."""
+            r, lab = self.rec, self.rec_label
+            if not lab:
+                return
+            if r.on:
+                x, col = f"\u25cf REC  {r.t:5.1f} s   {os.path.basename(r.path)}", 0xFF3030FF
+            elif r.err:
+                x, col = "REC ERROR - see Console", 0xFF3030FF
+            elif not r.c.get("enabled", True):
+                x, col = "REC off (flight_log disabled in CONFIG)", 0xFF808080
+            else:
+                x, col = "REC: starts with Play" + (f"   last: {os.path.basename(r.path)}" if r.path else ""), 0xFF808080
+            if lab.text != x:
+                lab.text = x
+                lab.style = {"color": col}
+
         def on_stop(self, _=None):
+            self.rec.close()
             self.reset()
             self.spin_sent = self.surf_sent = None
             self.info = "Press Play to fly"
@@ -1754,6 +1872,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                         for m in ("HOVER", "AUTO", "PLANE"):
                             ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
                     ui.Button("LAUNCH AT CRUISE SPEED (TEST)", height=30, clicked_fn=self.launch)
+                    self.rec_label = ui.Label("", height=18, style={"color": 0xFF808080})   # STAGE 4
                     self.label = ui.Label("", height=18)
                     self.tel_labels = {"alt": ui.Label("", height=18), "att": ui.Label("", height=18)}
                     for n in ("air", "thr", "surf"):
@@ -1797,6 +1916,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         def close(self):
             self.phys_sub = self.stop_sub = self.cam_sub = self.input_sub = None
+            self.rec.close()
             self.keys.clear()
             self.kb.clear()
             if self.filter_sub is not None:
@@ -1808,7 +1928,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.launch_n = self.tidy_n = 0
                 if omni.timeline.get_timeline_interface().is_stopped():
                     self.end_launch()
-            self.alt_label = self.ctrl = None
+            self.alt_label = self.ctrl = self.rec_label = None
             self.bars, self.tel_labels = {}, {}
             self.label = self.lock_btn = self.joy_label = self.knob = self.joy_area = self.backup = None
             for w in (self.win, self.joy_win):

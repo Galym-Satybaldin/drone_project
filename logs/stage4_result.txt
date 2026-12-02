@@ -1,0 +1,37 @@
+== before Play
+OK   REC label exists and is grey 'REC: starts with Play'
+OK   no log file yet
+== Play in HOVER for 5 s
+OK   one log file was made ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094447.csv']
+OK   REC label shows recording '● REC    5.0 s   flight_20261202_094447.csv'
+OK   Stop closes the file
+  101 rows, time 0.00 .. 5.00 s
+OK   all columns are there
+OK   20 rows per second median step 0.0500 s
+OK   mode is HOVER, transition 0%
+OK   hover values make sense (height ~2 m, motors carry the weight) alt 2.00, thrust sum 142.2 N, weight 142.2 N
+OK   label says where the last log is 'REC: starts with Play   last: flight_20261202_094447.csv'
+== AUTO: take off, climb, transition to PLANE
+OK   button found: AUTO
+  flight 61.2 s sim time in 61 s real time, mode PLANE
+OK   a second, new file for the second Play ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094447.csv', '/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452.csv']
+  1224 rows, modes seen ['AUTO', 'PLANE'], AUTO phases ['CLIMB', 'FADE', 'FORWARD']
+OK   log shows AUTO then PLANE
+OK   AUTO phases logged ['CLIMB', 'FADE', 'FORWARD']
+OK   transition % goes from ~0 to 100 start max 0.0, end 100.0
+OK   plane values make sense {'airspeed_mps': '21.896', 'pusher_throttle_pct': '76.5', 'pusher_thrust_N': '18.67', 'altitude_m': '158.901', 'elevator_deg': '-8.28'}
+OK   no broken rows (all have the same number of fields)
+== speed: does logging slow the physics step?
+  physics step (all drone code) 0.755 ms, logging 0.2 us (no row) / 6.3 us (row) -> 2.3 us per step on average
+OK   logging costs less than 2% of the drone code and under 0.1 ms per step
+== plot_flight.py in a normal terminal (system python3, no Isaac Sim)
+  Log: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452.csv  (1224 rows, 61.1 s)
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452_altitude.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452_speed.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452_attitude.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452_motors.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_094452_mode.png
+OK   5 PNG graphs saved next to the CSV
+OK   close() removes everything
+
+RESULT: all passed

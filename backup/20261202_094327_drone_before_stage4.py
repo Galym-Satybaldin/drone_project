@@ -1,0 +1,1824 @@
+# Drone Sim: VTOL quadplane physics + camera + controls (Isaac Sim 6.2).
+# Loaded by autostart.py. To run it by hand in Script Editor:
+#   exec(open("/home/aybergen/drone_project/scripts/drone.py").read())
+import builtins
+
+# =====================================================================================
+#  CONFIG - all physical values are here. Change them to match your real design.
+#  Units: kg, m, s, N, degrees. Body axes: X = nose, Y = left, Z = up.
+# =====================================================================================
+_DRONE_SIM_CONFIG = {
+    # ---------- STAGE 1: hover (used now)
+    "mass": 14.5,                  # total mass. If changed, base_link mass/inertia are adjusted (not saved to file)
+    "gravity": 9.81,
+    "motors": {                    # spin seen from above. Two CW + two CCW, the same spin on each diagonal
+        "FL": ("prop_front_left", "CW"),
+        "FR": ("prop_front_right", "CCW"),
+        "RL": ("prop_rear_left", "CCW"),
+        "RR": ("prop_rear_right", "CW"),
+    },
+    "motor_max_thrust": None,      # N per motor. None = 2 x hover thrust (mass * gravity / 4)
+    "motor_torque_per_thrust": 0.02,   # k: reaction torque = k * thrust, N*m per N (estimate)
+    "motor_time_constant": 0.05,   # motor response delay, s (estimate)
+    "prop_visual_rev_per_s": 6.0,  # VISUAL spin at max thrust (real speed would only flicker at 60 fps)
+
+    "max_speed": 10.0,             # joystick at the edge = this speed, m/s
+    "max_side_speed": 6.0,         # hover only, m/s: faster sideways air on the fins turns the nose (weathervaning)
+    "max_yaw_thrust": 20.0,        # N per motor that yaw may use, so roll and pitch always keep enough
+    "max_tilt": 20.0,              # the most tilt used to speed up, hold speed and brake
+    "speed_pid": {"vel": 1.2, "int": 0.4},   # speed error -> tilt. "int" finds the tilt that balances the drag
+    "max_jerk": 12.0,              # how fast the tilt command may change, m/s3
+    "climb_speed": 2.0,            # m/s
+    "yaw_rate": 25.0,              # deg/s
+    "yaw_accel": 10.0,             # deg/s2. Reaction torque is weak, so yaw is slow
+    "alt_pid": {"pos": 1.2, "vel": 3.0, "int": 1.0},    # height -> climb speed -> acceleration
+    # angle -> rotation speed -> angular acceleration. Each value: roll, pitch, yaw
+    "att_pid": {"angle": (3.5, 3.5, 1.2), "rate": (10.0, 10.0, 3.0), "int": (4.0, 4.0, 0.5)},
+    "pos_hold": {"pos": 0.6, "vel": 1.2},               # after you release the joystick
+
+    # ---------- AIR DRAG (used now, estimates). No wind yet. Wing lift and wing drag come in STAGE 2
+    "air_density": 1.225,          # kg/m3
+    "plate_drag": 1.2,             # [E] drag coefficient of a wing / fin when the air hits it from the side
+    # drag coefficient * area, m2: along the nose, sideways, up/down. Fuselage, booms, legs, stopped lift
+    # propellers. The wing and tail have their own drag below (Stage 1 used 0.08 for the nose direction)
+    "body_cda": (0.035, 0.25, 0.10),
+    "rotor_drag": 0.36,            # N per m/s for each lift propeller at hover thrust
+
+    # ---------- STAGE 2: plane mode.  [M] = measured from the 3D model (scripts/measure_geometry.py)
+    #                                  [T] = calculated from the measured shape (thin-airfoil theory)
+    #                                  [E] = ESTIMATE: replace it with your real value
+    "cruise_speed": 22.0,          # [E] m/s
+    "wing": {
+        "span": 2.432,             # [M] m
+        "area": 0.662,             # [M] m2 (with the part inside the fuselage)
+        "mean_chord": 0.273,       # [M] m
+        # one row per slice (average of left and right):
+        # y, leading edge x, chord, z [M] m | mounting angle [M] deg | zero-lift angle to the chord [T] deg | cm [T]
+        "sections": (
+            (0.130, 0.100, 0.313, 0.072, 0.38, -4.48, -0.117),
+            (0.200, 0.098, 0.309, 0.074, 0.65, -4.92, -0.135),
+            (0.300, 0.096, 0.303, 0.074, 0.54, -5.04, -0.138),
+            (0.500, 0.090, 0.291, 0.074, 0.50, -5.82, -0.160),
+            (0.600, 0.086, 0.282, 0.075, 0.42, -5.82, -0.158),
+            (0.700, 0.080, 0.272, 0.076, 0.69, -5.56, -0.155),
+            (0.850, 0.070, 0.256, 0.079, 1.33, -5.97, -0.172),
+            (1.000, 0.058, 0.238, 0.082, 2.16, -6.55, -0.195),
+            (1.150, 0.041, 0.215, 0.084, 1.98, -5.67, -0.169),
+            (1.190, 0.024, 0.195, 0.088, 0.63, -3.89, -0.130),
+            (1.210, -0.027, 0.142, 0.094, -2.03, -5.33, -0.145)),
+        "dihedral": 1.2,           # [M] deg
+        "camber_factor": 0.9,      # [E] real air gives a bit less camber effect than the theory
+        "cl_max": 1.3, "cl_min": -0.8,     # [E] section stall limits
+        "cd0": 0.014,              # [E] airfoil drag
+        "oswald": 0.8,             # [E] span efficiency (lift-induced drag)
+    },
+    "tail": {                      # horizontal tail with the elevator
+        "area": 0.1227, "span": 0.730, "x": -0.709, "z": 0.143,   # [M] x, z = quarter chord
+        "zero_lift_line": 3.64,    # [M+T] deg, leading edge up
+        "cl_max": 1.0, "cd0": 0.014,       # [E]
+        "downwash_factor": 0.9,    # [E] 1 = full theory: 2 CL / (pi AR)
+    },
+    "fins": {                      # area, x, z of the quarter chord [M]; lift slope per rad [E]
+        "lower": (0.0317, -0.698, -0.130, 2.3), "upper": (0.0221, -0.641, 0.090, 2.3),
+        "cl_max": 0.9, "cd0": 0.014,       # [E]
+    },
+    "fuselage": {"cm_alpha": 0.10, "cn_beta": -0.015},     # [E] per rad, the body makes the plane less stable
+    "surfaces": {
+        "joints": ("aileron_left", "aileron_right", "elevator", "rudder"),
+        "aileron_span": (0.683, 1.159),    # [M] from, to (y, m)
+        "max_angle": 25.0,         # joint limit in the model, deg
+        "servo_speed": 300.0,      # [E] deg/s
+        "servo_delay": 0.04,       # [E] s
+        # [T+E] degrees of extra airfoil angle per degree of surface (aileron, elevator, rudder)
+        "effect": (0.55, 0.37, 0.40),
+    },
+    "pusher": {
+        "link": "prop_pusher",
+        "pos": (-0.912, -0.002, 0.0),      # [M]
+        "spin": 1,                 # [M] blade shape: + around the nose axis
+        "static_thrust": 80.0,     # [E] N at full throttle, standing still
+        "zero_thrust_speed": 36.0, # [E] m/s at full throttle (propeller 0.513 m, pitch about 0.20 m [M])
+        "torque_per_thrust": 0.02, # [E] m
+        "time_constant": 0.10,     # [E] s
+        "throttle_speed": 0.25,    # Page Up / Page Down: change per second (1 = full throttle)
+    },
+    "plane_control": {
+        "max_bank": 35.0,          # joystick left/right at the edge, deg
+        "max_pitch": 12.0,         # joystick up/down at the edge, deg from the cruise pitch
+        "joystick_up_is_nose_up": True,    # False = like an aircraft stick (push forward = nose down)
+        "max_alpha": 7.0,          # stall protection lowers the nose above this angle of attack, deg
+        "angle": (3.0, 2.5),       # roll, pitch: angle error -> rotation speed
+        "rate": (0.10, 0.25, 0.80),        # roll, pitch, yaw: rotation speed error -> surface angle
+        "int": (0.10, 0.50),       # roll, pitch
+        "ff": (0.10, 0.08),        # roll, pitch
+        "sideslip": 0.5,           # rudder against sideslip (a perfect sensor is assumed)
+        "rudder_key": 10.0,        # Q / E, deg
+    },
+    # temporary test start. The tallest building is 148.3 m, so 150 m is NOT safe
+    "launch": {"position": (-400.0, 5.4, 200.0), "heading": 0.0},
+
+    # ---------- STAGE 3: transition between HOVER and PLANE (buttons HOVER / AUTO / PLANE)
+    "transition": {
+        "stall_speed": None,       # m/s. None = the value calculated from the wing (printed in the Console)
+        "blend_start": None,       # m/s: the wing starts to help. None = 0.6 x stall speed
+        "full_plane_speed": None,  # m/s: lift motors can stop. None = 1.2 x stall speed (at most cruise - 1)
+        "altitude": 160.0,         # AUTO climbs to this height first (the tallest building is 148.3 m)
+        "min_alt": 30.0,           # PLANE button in hover: climbs to this height first if lower
+        "climb_speed": 4.0,        # m/s, automatic climb
+        "throttle": 1.0,           # pusher throttle while speeding up (1 = full)
+        "throttle_rate": 0.5,      # how fast the pusher throttle rises, per second
+        "lift_off_share": 0.25,    # lift motors stop when they carry less than this part of the weight
+        "fade_time": 1.5,          # s, lift motors slow down smoothly to zero
+        "timeout": 40.0,           # s: speeding up takes longer -> message on the panel
+    },
+}
+
+
+def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
+    import math
+    import carb
+    import carb.eventdispatcher
+    import carb.input
+    import carb.windowing
+    import ctypes
+    import os
+    import numpy as np
+    import omni.appwindow
+    import omni.kit.app
+    import omni.timeline
+    import omni.ui as ui
+    import omni.usd
+    from omni.kit.viewport.utility import get_active_viewport
+    from omni.physx import get_physx_interface, get_physx_simulation_interface
+    from pxr import Gf, PhysicsSchemaTools, Sdf, Usd, UsdGeom, UsdPhysics
+
+    DRONE = "/World/stl_drone"
+    BASE = DRONE + "/Geometry/base_link"     # нос дрона = ось +X этого тела
+    PERSP = "/OmniverseKit_Persp"            # обычная свободная камера Isaac Sim
+    CFG = _DRONE_SIM_CONFIG
+    G = CFG["gravity"]
+    BTN_STICK = 0.5                          # backup buttons = half joystick
+    # ---------- настройки камеры
+    DIST, HEIGHT, LOOK_UP = 8.0, 3.0, 0.5    # позади; над НИЖНЕЙ точкой дрона; взгляд выше центра
+    HEAD_RATE, SWING_RATE, BLEND_T = 3.0, 6.0, 1.5
+
+    TXT_LOCK, TXT_UNLOCK = "LOCK 3RD PERSON VIEW", "UNLOCK (FREE CAMERA)"
+    OLD_PRIMS = ("Drone", "FollowCam", "GtaCam")
+    OLD_WINDOWS = ("Drone camera", "Пульт VTOL", "Drone Control", "Drone Joystick")
+    # ---------- джойстик (пиксели интерфейса)
+    JOY, KNOB = 180, 60
+    TRAVEL = (JOY - KNOB) / 2 - 2            # ручка целиком остаётся внутри круга
+    DEAD = 0.08                              # мёртвая зона в центре
+    JOY_W, JOY_H = 212, 284
+    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 519, 653
+    # окна, при которых W/S управляют дроном (в остальных может идти набор текста)
+    WS_WINDOWS = ("Viewport", "Drone Control", "Drone Joystick")
+    DIRS = ("FORWARD", "FORWARD-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FORWARD-LEFT")
+
+    def wrap(a):
+        return (a + math.pi) % (2 * math.pi) - math.pi
+
+    # ======================= очистка старых запусков =======================
+    def cleanup():
+        for key in ("_drone_sim", "_vtol"):
+            old = getattr(builtins, key, None)
+            if old is not None:
+                try:
+                    old.close()
+                except Exception as e:
+                    print("[DRONE] cleanup", key, repr(e))
+                setattr(builtins, key, None)
+        for key in ("_gta", "_fc"):
+            old = getattr(builtins, key, None)
+            if isinstance(old, dict):
+                try:
+                    old["inp"].unsubscribe_to_mouse_events(old["mouse"], old["msub"])
+                except Exception:
+                    pass
+        # забытые подписки и окна: в builtins и в общем пространстве Script Editor (и в словарях внутри)
+        def is_sub(v):
+            return type(v).__name__ in ("Subscription", "ISubscription", "ObserverGuard", "SubscriptionHolder")
+
+        def sweep(d):
+            for k, v in list(d.items()):
+                if is_sub(v):
+                    d[k] = None
+                elif isinstance(v, ui.Window):
+                    try:
+                        v.destroy()
+                    except Exception:
+                        pass
+                    d[k] = None
+
+        for ns in (vars(builtins), caller_ns):
+            for k, v in list(ns.items()):
+                if type(v) is dict and v is not ns and not k.startswith("__"):
+                    sweep(v)
+            sweep(ns)
+        builtins._gta = builtins._fc = None
+        for title in OLD_WINDOWS:
+            w = ui.Workspace.get_window(title)
+            if w:
+                w.visible = False
+        # старые камеры и пустой /World/Drone
+        st = omni.usd.get_context().get_stage()
+        if not st:
+            return
+        vp = get_active_viewport()
+        if vp and any(str(vp.camera_path).startswith("/World/" + n) for n in OLD_PRIMS):
+            vp.camera_path = PERSP
+        for layer in (st.GetRootLayer(), st.GetSessionLayer()):
+            w = layer.GetPrimAtPath("/World")
+            for n in OLD_PRIMS:
+                if w and n in w.nameChildren:
+                    del w.nameChildren[n]
+                    print("[DRONE] removed old /World/" + n)
+
+    class X11Keys:
+        """Физическое состояние клавиш прямо от X-сервера (XQueryKeymap).
+        Не зависит от событий окна, omni.ui и метода ввода. Своё отдельное соединение, только чтение."""
+        SYMS = {"PAGE_UP": (0xFF55,), "PAGE_DOWN": (0xFF56,), "UP": (0xFF52,), "DOWN": (0xFF54,),
+                "NUMPAD_9": (0xFF9A,), "NUMPAD_3": (0xFF9B,), "NUMPAD_8": (0xFF97,), "NUMPAD_2": (0xFF99,),
+                "W": (0x77,), "S": (0x73,), "Q": (0x71,), "E": (0x65,)}
+
+        def __init__(self, name=None):
+            self.dpy, self.codes, self.bits = None, {}, bytes(32)
+            if not (name or os.environ.get("DISPLAY")):
+                return
+            try:
+                x = self.x = ctypes.PyDLL("libX11.so.6")
+                P, UL, I = ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int
+                x.XOpenDisplay.restype, x.XOpenDisplay.argtypes = P, [ctypes.c_char_p]
+                x.XKeysymToKeycode.restype, x.XKeysymToKeycode.argtypes = ctypes.c_ubyte, [P, UL]
+                x.XQueryKeymap.argtypes = [P, ctypes.c_char_p]
+                x.XCloseDisplay.argtypes = [P]
+                x.XDefaultRootWindow.restype, x.XDefaultRootWindow.argtypes = UL, [P]
+                x.XInternAtom.restype, x.XInternAtom.argtypes = UL, [P, ctypes.c_char_p, I]
+                x.XFree.argtypes = [P]
+                x.XGetWindowProperty.argtypes = [P, UL, UL, ctypes.c_long, ctypes.c_long, I, UL, P, P, P, P, P]
+                self.dpy = x.XOpenDisplay(name.encode() if name else None)
+                if self.dpy:
+                    self.root = x.XDefaultRootWindow(self.dpy)
+                    self.atom = x.XInternAtom(self.dpy, b"_NET_ACTIVE_WINDOW", 0)
+                    for key, syms in self.SYMS.items():
+                        self.codes[key] = {c for c in (x.XKeysymToKeycode(self.dpy, q) for q in syms) if c}
+            except Exception as ex:
+                print("[DRONE] X11 keyboard is not available:", repr(ex))
+                self.dpy = None
+
+        def read(self):
+            if self.dpy:
+                buf = ctypes.create_string_buffer(32)
+                self.x.XQueryKeymap(self.dpy, buf)
+                self.bits = buf.raw
+
+        def down(self, key):
+            return any(self.bits[c >> 3] & (1 << (c & 7)) for c in self.codes.get(key, ()))
+
+        def active_window(self):
+            """Номер активного окна рабочего стола (0 - неизвестно)."""
+            if not self.dpy:
+                return 0
+            typ, n, rest = ctypes.c_ulong(), ctypes.c_ulong(), ctypes.c_ulong()
+            fmt, data = ctypes.c_int(), ctypes.c_void_p()
+            b = ctypes.byref
+            bad = self.x.XGetWindowProperty(self.dpy, self.root, self.atom, 0, 1, 0, 33,   # 33 = XA_WINDOW
+                                            b(typ), b(fmt), b(n), b(rest), b(data))
+            val = 0
+            if data.value:
+                if not bad and n.value and fmt.value == 32:
+                    val = ctypes.cast(data, ctypes.POINTER(ctypes.c_ulong))[0]
+                self.x.XFree(data)
+            return val
+
+        def close(self):
+            if self.dpy:
+                self.x.XCloseDisplay(self.dpy)
+            self.dpy, self.bits = None, bytes(32)
+
+    # ======================= FORCE MODELS =======================
+    # A force model has: reset() and wrench(v_body, om) -> ([(force_body, point_body), ...], torque_body).
+    class LiftMotors:
+        """4 lift motors: mixer, thrust limits, motor delay, thrust and reaction torque."""
+
+        def __init__(self, pos, com, mass):
+            self.names = list(CFG["motors"])
+            self.pos = np.array([pos[n] for n in self.names])          # in base_link axes
+            self.spin = np.array([1.0 if CFG["motors"][n][1] == "CCW" else -1.0 for n in self.names])
+            self.k = CFG["motor_torque_per_thrust"]
+            self.hover = mass * G / 4
+            self.max = CFG["motor_max_thrust"] or 2 * self.hover
+            arm = self.pos - com
+            # rows: total thrust, roll torque, pitch torque, yaw torque (the reaction is opposite to the spin)
+            A = np.array([np.ones(4), arm[:, 1], -arm[:, 0], -self.spin * self.k])
+            if np.linalg.cond(A * np.array([[1], [1 / 0.4], [1 / 0.4], [1 / self.k]])) > 50:
+                raise ValueError("motor layout cannot control roll and yaw separately: check the spin directions")
+            self.inv = np.linalg.inv(A)
+            self.trim = self.inv @ np.array([mass * G, 0, 0, 0])       # level hover thrust of each motor
+            self.reset()
+
+        def reset(self):
+            self.cmd, self.thrust = np.zeros(4), np.zeros(4)
+            self.saturated = False
+
+        def start_hover(self):
+            self.cmd, self.thrust = self.trim.copy(), self.trim.copy()
+
+        def mix(self, total, torque):
+            """Total thrust + torque -> 4 thrusts inside 0..max. Priority: roll/pitch, then thrust, then yaw."""
+            one = self.inv[:, 0]
+            rp = self.inv[:, 1] * torque[0] + self.inv[:, 2] * torque[1]
+            yaw = self.inv[:, 3] * torque[2]
+            yaw = yaw * min(1.0, CFG["max_yaw_thrust"] / max(float(np.max(np.abs(yaw))), 1e-9))
+            scale = 1.0
+            for _ in range(30):
+                lo, hi = float(np.max(-scale * rp / one)), float(np.min((self.max - scale * rp) / one))
+                if lo <= hi:
+                    break
+                scale *= 0.8
+            t = float(np.clip(total, lo, hi))
+            f, ys = one * t + scale * rp, 1.0
+            for a, b in zip(f, yaw):
+                if b > 1e-9:
+                    ys = min(ys, (self.max - a) / b)
+                elif b < -1e-9:
+                    ys = min(ys, -a / b)
+            ys = max(ys, 0.0)
+            self.saturated = scale < 1 or ys < 1 or abs(t - total) > 1e-6
+            self.cmd = np.clip(f + ys * yaw, 0.0, self.max)
+
+        def off(self):
+            self.cmd, self.saturated = np.zeros(4), False
+
+        def update(self, dt):
+            self.thrust += (self.cmd - self.thrust) * (1 - math.exp(-dt / CFG["motor_time_constant"]))
+
+        def wrench(self, v_body, om):
+            forces = [(np.array([0.0, 0.0, f]), q) for f, q in zip(self.thrust, self.pos)]
+            return forces, np.array([0.0, 0.0, float(np.sum(-self.spin * self.k * self.thrust))])
+
+    class AirDrag:
+        """Body drag (grows with speed squared, at the centre of mass) + drag of the 4 spinning lift propellers."""
+
+        def __init__(self, motors, com):
+            self.motors, self.com = motors, com
+            self.cda = np.array(CFG["body_cda"], float)
+
+        def reset(self):
+            pass
+
+        def wrench(self, v_body, om):
+            body = -0.5 * CFG["air_density"] * self.cda * float(np.linalg.norm(v_body)) * v_body
+            flat = np.array([v_body[0], v_body[1], 0.0])
+            spin = np.sqrt(np.maximum(self.motors.thrust, 0.0) / self.motors.hover)    # propeller speed, 1 = hover
+            forces = [(-CFG["rotor_drag"] * w * flat, q) for w, q in zip(spin, self.motors.pos)]
+            return [(body, self.com)] + forces, np.zeros(3)
+
+    class Pusher:
+        """Rear propeller: thrust falls with airspeed. Throttle 0..1 with a motor delay."""
+
+        def __init__(self):
+            self.c = CFG["pusher"]
+            self.pos = np.array(self.c["pos"])
+            self.reset()
+
+        def reset(self):
+            self.throttle = self.power = self.thrust = 0.0
+
+        def thrust_at(self, power, speed):
+            if power < 1e-4:
+                return 0.0
+            c = self.c
+            return c["static_thrust"] * power * max(0.0, 1 - max(speed, 0.0) / (c["zero_thrust_speed"] * math.sqrt(power)))
+
+        def throttle_for(self, thrust, speed):
+            lo, hi = 0.0, 1.0
+            for _ in range(40):
+                mid = 0.5 * (lo + hi)
+                lo, hi = (mid, hi) if self.thrust_at(mid, speed) < thrust else (lo, mid)
+            return hi
+
+        def update(self, dt):
+            self.power += (self.throttle - self.power) * (1 - math.exp(-dt / self.c["time_constant"]))
+
+        def wrench(self, v_body, om):
+            self.thrust = self.thrust_at(self.power, float(v_body[0]))
+            return ([(np.array([self.thrust, 0.0, 0.0]), self.pos)],
+                    np.array([-self.c["spin"] * self.c["torque_per_thrust"] * self.thrust, 0.0, 0.0]))
+
+    class Servos:
+        """Real angles of aileron L, aileron R, elevator, rudder (radians). + = trailing edge down (rudder: right)."""
+
+        def __init__(self):
+            self.max = math.radians(CFG["surfaces"]["max_angle"])
+            self.reset()
+
+        def reset(self):
+            self.cmd, self.angle = np.zeros(4), np.zeros(4)
+
+        def update(self, dt):
+            c = CFG["surfaces"]
+            self.cmd = np.clip(self.cmd, -self.max, self.max)
+            step = (self.cmd - self.angle) * (1 - math.exp(-dt / c["servo_delay"]))
+            lim = math.radians(c["servo_speed"]) * dt
+            self.angle = self.angle + np.clip(step, -lim, lim)
+
+    class Aero:
+        """Lift, drag and torque of the wing, tail and fins, calculated for small strips.
+        Each strip uses its own airspeed (with the rotation of the drone), so damping, roll from
+        the ailerons and tip stall come from the physics. After the stall it becomes a flat plate."""
+
+        def __init__(self, servos, com):
+            self.servos, self.com = servos, com
+            w, t, f, sf = CFG["wing"], CFG["tail"], CFG["fins"], CFG["surfaces"]
+            self.S, self.b, self.mac = w["area"], w["span"], w["mean_chord"]
+            self.ar = self.b ** 2 / self.S
+
+            def slope(ar):                       # lift per radian of a wing with this aspect ratio
+                return 2 * math.pi * ar / (2 + math.sqrt(4 + ar * ar))
+
+            rows = []       # r, n, area, chord, zero-lift line, cm, slope, cl_max, cl_min, cd0, k, control, effect, sign
+            q, half, n = np.array(w["sections"], float), w["span"] / 2, 12
+            edge = half * np.sin(np.linspace(0, math.pi / 2, n + 1))      # smaller strips near the tip
+            dih = math.radians(w["dihedral"])
+            a0, a1 = sf["aileron_span"]
+            for i in range(n):
+                y0, y1 = edge[i], edge[i + 1]
+                y = 0.5 * (y0 + y1)
+                le, ch, z, inc, zl, cm = (float(np.interp(y, q[:, 0], q[:, j])) for j in range(1, 7))
+                part = max(0.0, min(y1, a1) - max(y0, a0)) / (y1 - y0)    # part of the strip with an aileron
+                for side, ctl in ((1.0, 0), (-1.0, 1)):
+                    rows.append(((le - 0.25 * ch, side * y, z), (0.0, -side * math.sin(dih), math.cos(dih)),
+                                 ch * (y1 - y0), ch, math.radians(inc - w["camber_factor"] * zl),
+                                 w["camber_factor"] * cm, slope(self.ar), w["cl_max"], w["cl_min"], w["cd0"],
+                                 1 / (math.pi * self.ar * w["oswald"]), ctl, part * sf["effect"][0]))
+            self.nw = len(rows)
+            ar_t = t["span"] ** 2 / t["area"]
+            for side in (1.0, -1.0):
+                rows.append(((t["x"], side * t["span"] / 4, t["z"]), (0.0, 0.0, 1.0), t["area"] / 2,
+                             t["area"] / t["span"], math.radians(t["zero_lift_line"]), 0.0, slope(ar_t),
+                             t["cl_max"], -t["cl_max"], t["cd0"], 1 / (math.pi * ar_t * 0.8), 2, sf["effect"][1]))
+            self.nt = len(rows)
+            for name, eff in (("lower", sf["effect"][2]), ("upper", 0.0)):
+                ar, x, z, a = f[name]
+                rows.append(((x, 0.0, z), (0.0, 1.0, 0.0), ar, 0.2, 0.0, 0.0, a, f["cl_max"], -f["cl_max"],
+                             f["cd0"], 0.2, 3, eff))
+            cols = list(zip(*rows))
+            self.r, self.n = np.array(cols[0]), np.array(cols[1])
+            (self.area, self.ch, self.zl, self.cm, self.a, self.clmax, self.clmin,
+             self.cd0, self.k) = (np.array(c, float) for c in cols[2:11])
+            self.ctl, self.eff = np.array(cols[11], int), np.array(cols[12], float)
+            # centre of the smooth stall, placed so that the lift peak is exactly cl_max / cl_min
+            self.width = 0.026
+            pk = [np.abs(c) / self.a + self.width for c in (self.clmax, self.clmin)]
+            self.hi, self.lo = (x + self.width * np.log(x / self.width - 1) for x in pk)
+            self.lo = -self.lo
+            fix = self.S / self.area[:self.nw].sum()     # strips must add up to the measured area
+            self.area[:self.nw] *= fix
+            self.reset()
+
+        def reset(self):
+            self.stall = self.cl = 0.0
+
+        def strips(self, i, vc, vn, shift):
+            """Forces along x and along the normal, for the strips i. shift = extra angle (downwash)."""
+            v2 = vc * vc + vn * vn
+            geo = np.arctan2(-vn, vc)
+            e = geo + self.zl[i] + shift[i]
+            width = self.width
+            hi, lo = self.hi[i], self.lo[i]
+            sg = 1 / (1 + np.exp(-np.clip((e - hi) / width, -50, 50))) + 1 / (1 + np.exp(np.clip((e - lo) / width, -50, 50)))
+            sg = np.minimum(sg, 1.0)                     # 0 = normal flow, 1 = stalled
+            lin = self.a[i] * np.clip(e, lo - 0.2, hi + 0.2)
+            sn, cs = np.sin(geo), np.cos(geo)
+            plate = CFG["plate_drag"]
+            cl = (1 - sg) * lin + sg * plate * sn * cs
+            cd = self.cd0[i] + (1 - sg) * self.k[i] * lin * lin + sg * plate * sn * sn
+            q = 0.5 * CFG["air_density"] * v2 * self.area[i]
+            v = np.sqrt(np.maximum(v2, 1e-9))
+            fx = q * (-cl * vn - cd * vc) / v            # lift is at 90 deg to the local airflow
+            fn = q * (cl * vc - cd * vn) / v
+            # nose-down torque of the airfoil. After the stall the force acts at half chord
+            cmq = q * self.ch[i] * ((1 - sg) * self.cm[i] - sg * 0.25 * plate * sn)
+            return fx, fn, cmq, cl, sg
+
+        def compute(self, v_body, om, surf):
+            v = v_body + np.cross(om, self.r - self.com)
+            vc, vn = v[:, 0], np.einsum("ij,ij->i", v, self.n)
+            shift = self.eff * np.asarray(surf)[self.ctl]
+            fx, fn, cmq = np.zeros(len(vc)), np.zeros(len(vc)), np.zeros(len(vc))
+            w = slice(0, self.nw)
+            fx[w], fn[w], cmq[w], cl, sg = self.strips(w, vc[w], vn[w], shift)
+            aw = self.area[w] / self.S
+            cl_w, stall = float(cl @ aw), float(sg @ aw)
+            if v_body[0] > 2.0:                          # the wing turns the air at the tail downwards
+                shift[self.nw:self.nt] -= CFG["tail"]["downwash_factor"] * 2 * cl_w / (math.pi * self.ar)
+            o = slice(self.nw, len(vc))
+            fx[o], fn[o], cmq[o], _, _ = self.strips(o, vc[o], vn[o], shift)
+            F = fn[:, None] * self.n
+            F[:, 0] += fx
+            # fuselage: unstable torque, only in forward flight
+            tq, sp = np.array([0.0, float(-cmq.sum()), 0.0]), float(np.linalg.norm(v_body))
+            if v_body[0] > 2.0:
+                q = 0.5 * CFG["air_density"] * sp * float(v_body[0]) * self.S
+                c = CFG["fuselage"]
+                tq[1] += q * self.mac * c["cm_alpha"] * float(v_body[2]) / sp        # nose up for +alpha
+                tq[2] += q * self.b * c["cn_beta"] * float(v_body[1]) / sp
+            return F, tq, cl_w, stall
+
+        def wrench(self, v_body, om):
+            F, tq, self.cl, self.stall = self.compute(v_body, om, self.servos.angle)
+            return list(zip(F, self.r)), tq
+
+    def find_trim(models, aero, pusher, com, mass, speed):
+        """Level flight at this speed: angle of attack, elevator angle, pusher thrust. Also the static margin."""
+        drag = [m for m in models if isinstance(m, AirDrag)][0]
+
+        def left(x):
+            al, de, T = x
+            v = np.array([speed * math.cos(al), 0.0, -speed * math.sin(al)])
+            F, tq, _, _ = aero.compute(v, np.zeros(3), np.array([0.0, 0.0, de, 0.0]))
+            f = F.sum(0) + np.array([T, 0, 0]) + mass * G * np.array([-math.sin(al), 0, -math.cos(al)])
+            m = tq + np.cross(aero.r - com, F).sum(0) + np.cross(pusher.pos - com, [T, 0, 0])
+            for a, b in drag.wrench(v, np.zeros(3))[0]:
+                f, m = f + a, m + np.cross(b - com, a)
+            return np.array([f[0], f[2], m[1]])
+
+        def jac(x):
+            h = (1e-5, 1e-5, 1e-3)
+            return np.column_stack([(left(x + d) - left(x - d)) / (2 * np.max(d)) for d in np.diag(h)])
+
+        x = np.array([0.03, -0.05, 15.0])
+        for _ in range(30):
+            x = x - np.linalg.solve(jac(x), left(x))
+        if np.abs(left(x)).max() > 1e-3 or abs(x[1]) > math.radians(20):
+            raise ValueError("no level flight at cruise_speed: check the wing, tail and centre of mass")
+        J = jac(x)
+        return dict(alpha=float(x[0]), elevator=float(x[1]), thrust=float(x[2]), throttle=pusher.throttle_for(x[2], speed),
+                    margin=float(J[2, 0] / J[1, 0] / aero.mac))
+
+    # ======================= CONTROLLERS =======================
+    # A controller has: reset(), start(state), update(state, pilot, dt). It only sets actuator commands.
+    # AutoController (STAGE 3) uses HOVER and PLANE together and blends them by airspeed.
+    class HoverController:
+        """Joystick = speed, reached by tilting. Altitude PID + attitude PID -> motor mixer."""
+
+        def __init__(self, motors, mass, inertia, pusher, servos):
+            self.motors, self.m, self.J = motors, mass, inertia
+            self.pusher, self.servos = pusher, servos
+            self.reset()
+
+        def reset(self):
+            self.int_v = np.zeros(2)         # extra acceleration that balances the air drag
+            self.a = np.zeros(2)             # smooth horizontal acceleration command = tilt command
+            self.hold_xy = self.hold_z = self.yaw = None
+            self.yaw_rate = self.vz_cmd = self.int_z = self.t_low = 0.0
+            self.int_att = np.zeros(3)
+            self.was_vertical = self.landed = False
+            self.mode = "HOVER"
+
+        def start(self, st):
+            self.reset()
+            self.hold_xy, self.hold_z, self.yaw = st["p"][:2].copy(), float(st["p"][2]), st["yaw"]
+            self.motors.start_hover()
+
+        def tilt_command(self, st, stick, dt):
+            p, v = st["p"], st["v"]
+            a_max = G * math.tan(math.radians(CFG["max_tilt"]))
+            if np.any(stick):
+                self.hold_xy = None
+                k = CFG["speed_pid"]
+                target = stick * CFG["max_speed"]
+                side = abs(float(-math.sin(st["yaw"]) * target[0] + math.cos(st["yaw"]) * target[1]))
+                target = target * min(1.0, CFG["max_side_speed"] / max(side, 1e-6))    # same direction, less speed
+                e = target - v[:2]
+                a = k["vel"] * e + self.int_v
+                if np.linalg.norm(a) < a_max:    # no build-up while the tilt is at its limit
+                    self.int_v = self.int_v + k["int"] * e * dt
+                    self.int_v = self.int_v * min(1.0, 3.0 / max(float(np.linalg.norm(self.int_v)), 1e-6))
+            else:                            # joystick released: brake, then hold the position
+                self.int_v = np.zeros(2)     # no drag to balance when the drone stands still
+                k = CFG["pos_hold"]
+                if self.hold_xy is None and np.linalg.norm(v[:2]) < 0.3:
+                    self.hold_xy = p[:2].copy()
+                v_des = np.zeros(2)
+                if self.hold_xy is not None:
+                    v_des = k["pos"] * (self.hold_xy - p[:2])
+                    v_des *= min(1.0, 2.0 / max(float(np.linalg.norm(v_des)), 1e-6))
+                a = k["vel"] * (v_des - v[:2])
+            a = a * min(1.0, a_max / max(float(np.linalg.norm(a)), 1e-6))
+            d = a - self.a
+            self.a = self.a + d * min(1.0, CFG["max_jerk"] * dt / max(float(np.linalg.norm(d)), 1e-9))
+
+        def update(self, st, pilot, dt, tilt=None, lift=0.0):
+            """tilt (STAGE 3): fixed horizontal acceleration command instead of the joystick (sets the attitude).
+            lift (STAGE 3): wing lift in N that already carries part of the weight."""
+            p, v, R, om = st["p"], st["v"], st["R"], st["om"]
+            up = pilot["climb"]
+            self.pusher.throttle = 0.0       # plane parts are not used in hover: surfaces stay in the middle
+            self.servos.cmd = np.zeros(4)
+            if R[2, 2] < 0.2:                # more than 78 deg of tilt: motors off
+                self.mode = "CRASHED - press Stop"
+                self.motors.off()
+                return
+            if self.mode.startswith("CRASHED"):
+                self.motors.off()
+                return
+
+            # landed: holding "down" while the drone can't go lower -> motors off until "up"
+            stuck = up < 0 and abs(v[2]) < 0.1 and self.vz_cmd < -0.5
+            self.t_low = self.t_low + dt if stuck else 0.0
+            if self.t_low > 0.7:
+                self.landed = True
+            if self.landed:
+                if up <= 0:
+                    self.mode = "HOVER (LANDED)"
+                    self.motors.off()
+                    return
+                self.start_from_ground(st)
+            self.mode = "HOVER"
+
+            # ---- altitude PID -> total thrust
+            k = CFG["alt_pid"]
+            self.vz_cmd += float(np.clip(up * CFG["climb_speed"] - self.vz_cmd, -4.0 * dt, 4.0 * dt))
+            if up:
+                self.hold_z = float(np.clip(self.hold_z + self.vz_cmd * dt, p[2] - 1.0, p[2] + 1.0))
+            elif self.was_vertical:
+                self.hold_z = float(p[2] + 0.4 * v[2])
+            self.was_vertical = bool(up)
+            ez = self.hold_z - p[2]
+            vz = (self.vz_cmd if up else 0.0) + float(np.clip(k["pos"] * ez, -1.5, 1.5))
+            if not up and not self.motors.saturated:
+                self.int_z = float(np.clip(self.int_z + k["int"] * ez * dt, -2.0, 2.0))
+            az = float(np.clip(k["vel"] * (vz - v[2]) + self.int_z, -4.0, 4.0))
+            total = max(self.m * (G + az) - lift, 0.0) / max(R[2, 2], 0.5)        # more thrust when tilted
+
+            # ---- joystick -> target speed -> tilt, keys -> target yaw
+            if tilt is None:
+                self.tilt_command(st, pilot["stick"], dt)
+            else:                            # STAGE 3: the transition sets the attitude
+                self.int_v[:] = 0.0
+                d = np.asarray(tilt, float) - self.a
+                self.a = self.a + d * min(1.0, CFG["max_jerk"] * dt / max(float(np.linalg.norm(d)), 1e-9))
+            dr = math.radians(CFG["yaw_accel"]) * dt
+            self.yaw_rate += float(np.clip(pilot["yaw"] * math.radians(CFG["yaw_rate"]) - self.yaw_rate, -dr, dr))
+            lag = wrap(self.yaw - st["yaw"])
+            if abs(lag) < math.radians(25) or lag * self.yaw_rate < 0:
+                self.yaw = wrap(self.yaw + self.yaw_rate * dt)
+            zb = np.array([self.a[0], self.a[1], G])
+            zb /= np.linalg.norm(zb)
+            yb = np.cross(zb, [math.cos(self.yaw), math.sin(self.yaw), 0.0])
+            yb /= np.linalg.norm(yb)
+            E = R.T @ np.column_stack([np.cross(yb, zb), yb, zb])
+            ang = math.acos(float(np.clip((np.trace(E) - 1) / 2, -1, 1)))
+            vee = np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]])
+            err = vee * (ang / (2 * math.sin(ang)) if 1e-4 < ang < 3.1 else 0.5)
+
+            # ---- attitude PID: angle -> rotation speed -> torque
+            k = CFG["att_pid"]
+            e_rate = np.array(k["angle"]) * err + R.T @ np.array([0.0, 0.0, self.yaw_rate]) - om
+            if not self.motors.saturated:
+                self.int_att = np.clip(self.int_att + np.array(k["int"]) * e_rate * dt, -1.0, 1.0)
+            acc = np.array(k["rate"]) * e_rate + self.int_att
+            self.motors.mix(total, self.J @ acc + np.cross(om, self.J @ om))
+
+        def start_from_ground(self, st):
+            self.landed, self.t_low = False, 0.0
+            self.int_att[:], self.a[:], self.int_v[:] = 0.0, 0.0, 0.0
+            self.int_z = self.vz_cmd = self.yaw_rate = 0.0
+            self.hold_xy, self.hold_z, self.yaw = st["p"][:2].copy(), float(st["p"][2]), st["yaw"]
+
+    class PlaneController:
+        """Joystick = bank + pitch (autopilot holds the angles), Page Up / Down = throttle. Lift motors are off."""
+
+        def __init__(self, motors, pusher, servos, trim, zero_lift):
+            self.motors, self.pusher, self.servos, self.trim = motors, pusher, servos, trim
+            self.zero_lift = zero_lift       # angle of attack with no lift
+            self.reset()
+
+        def reset(self):
+            self.mode, self.hold_z = "PLANE", None
+            self.int = np.zeros(2)
+            self.bank = self.pitch = 0.0
+            self.protect = False
+
+        def start(self, st):
+            self.reset()
+            self.motors.reset()
+            self.pusher.throttle = self.pusher.power = self.trim["throttle"]
+            self.servos.cmd = np.array([0.0, 0.0, self.trim["elevator"], 0.0])
+            self.servos.angle = self.servos.cmd.copy()
+
+        def update(self, st, pilot, dt):
+            self.motors.off()
+            if st["hit"] or self.mode.startswith("CRASHED"):
+                self.mode = "CRASHED - press Stop"
+                self.pusher.throttle, self.servos.cmd = 0.0, np.zeros(4)
+                return
+            c, R, om = CFG["plane_control"], st["R"], st["om"]
+            vb = R.T @ st["v"]
+            V = max(float(np.linalg.norm(vb)), 5.0)
+            alpha, beta = math.atan2(-vb[2], vb[0]), math.asin(float(np.clip(vb[1] / V, -1, 1)))
+            roll = math.atan2(R[2, 1], R[2, 2])                         # + = right wing down
+            pitch = math.asin(float(np.clip(R[2, 0], -1, 1)))           # + = nose up
+            self.pusher.throttle = float(np.clip(
+                self.pusher.throttle + pilot["climb"] * CFG["pusher"]["throttle_speed"] * dt, 0, 1))
+
+            # ---- joystick -> target bank and pitch (smooth)
+            sx, sy = pilot["raw"]
+            sy = sy if c["joystick_up_is_nose_up"] else -sy
+            lim = math.radians(60.0) * dt
+            self.bank += float(np.clip(math.radians(c["max_bank"]) * sx - self.bank, -lim, lim))
+            self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim / 2, lim / 2))
+            b = float(np.clip(roll, -1.0, 1.0))
+            extra = (1 / math.cos(b) - 1) * (self.trim["alpha"] - self.zero_lift)     # more lift in a turn
+            want = self.trim["alpha"] + self.pitch + extra
+            over = alpha - math.radians(c["max_alpha"])
+            self.protect = over > 0
+            if self.protect:                                            # stall protection
+                want = min(want, pitch - 1.5 * over)
+
+            # ---- angles -> rotation speeds (+ the rotation of a clean turn)
+            turn = R.T @ np.array([0.0, 0.0, -G * math.tan(b) / V])
+            up = float(np.clip(c["angle"][1] * (want - pitch), -0.8, 0.8))
+            w = np.array([float(np.clip(c["angle"][0] * wrap(self.bank - roll), -1.2, 1.2)) + turn[0],
+                          -up * math.cos(b) + turn[1], turn[2]])
+            e = w - om
+
+            # ---- rotation speeds -> surfaces. Less movement at high speed: the air force grows with V^2
+            k = CFG["cruise_speed"] / V
+            k2 = float(np.clip(k * k, 0.3, 2.5))
+            if np.max(np.abs(self.servos.cmd)) < 0.98 * self.servos.max:
+                self.int = np.clip(self.int + np.array(c["int"]) * e[:2] * dt, -0.25, 0.25)
+            ail = k2 * (c["rate"][0] * e[0] + self.int[0]) + c["ff"][0] * k * w[0]
+            ele = self.trim["elevator"] + k2 * (c["rate"][1] * e[1] + self.int[1]) + c["ff"][1] * k * w[1]
+            rud = -k2 * c["rate"][2] * e[2] - c["sideslip"] * beta - math.radians(c["rudder_key"]) * pilot["yaw"]
+            self.servos.cmd = np.clip([ail, -ail, ele, rud], -self.servos.max, self.servos.max)
+
+    class AutoController:
+        """STAGE 3: transition between hover and plane flight (the pilot only presses HOVER / AUTO / PLANE).
+        Forward: (climb) -> pusher on, the lift motors hold the height and the attitude while the wing takes
+        over as the speed grows -> lift motors fade out -> PLANE.
+        Back: pusher off, the lift motors spin up and hold the height while the drone slows down -> HOVER."""
+
+        def __init__(self, hover, plane, motors, pusher, servos, aero, mass, trim, speeds):
+            self.hover, self.plane = hover, plane
+            self.motors, self.pusher, self.servos, self.aero = motors, pusher, servos, aero
+            self.m, self.trim = mass, trim
+            self.v0, self.v1 = speeds        # the wing starts to help / the lift motors can stop
+            self.reset()
+
+        def reset(self):
+            self.phase, self.req, self.came_from, self.finished = None, "AUTO", "HOVER", None
+            self.mode, self.t, self.t_lift, self.climb_to, self.thr = "AUTO", 0.0, 0.0, None, 0.0
+            self.protect = False
+
+        @property
+        def hold_z(self):
+            return self.climb_to if self.phase == "CLIMB" else self.hover.hold_z
+
+        def start(self, st):
+            """Play pressed in AUTO: start like hover (on the ground), then climb and go forward."""
+            self.reset()
+            self.hover.start(st)
+
+        def request(self, kind, came_from):
+            """kind = the button: AUTO / PLANE / HOVER. came_from = the flight mode before it."""
+            self.req, self.came_from, self.finished = kind, came_from, None
+
+        def wing(self, st):
+            """Blend 0..1 by airspeed, wing + tail lift (N, up), forward airspeed."""
+            vb = st["R"].T @ st["v"]
+            F = self.aero.compute(vb, st["om"], self.servos.angle)[0]
+            lift = float((st["R"] @ F.sum(0))[2])
+            V = float(vb[0])
+            return float(np.clip((V - self.v0) / (self.v1 - self.v0), 0.0, 1.0)), max(lift, 0.0), V
+
+        def begin(self, st):
+            kind, c = self.req, CFG["transition"]
+            self.req = None
+            if self.came_from == "PLANE":    # the lift motors were off: hover control starts from this state
+                hv = self.hover
+                hv.start_from_ground(st)
+                hv.hold_xy, hv.mode = None, "HOVER"
+                pitch = math.asin(float(np.clip(st["R"][2, 0], -1, 1)))
+                hv.a = -G * math.tan(pitch) * np.array([math.cos(st["yaw"]), math.sin(st["yaw"])])
+                self.thr = self.pusher.throttle
+            self.came_from = "AUTO"
+            if kind == "HOVER":
+                self.phase, self.t = "BACK", 0.0
+            elif self.phase not in ("FORWARD", "FADE"):
+                goal = c["altitude"] if kind == "AUTO" else c["min_alt"]
+                if st["p"][2] < goal - 1.0:
+                    self.phase, self.climb_to, self.t = "CLIMB", float(goal), 0.0
+                else:
+                    self.start_forward()
+
+        def start_forward(self):
+            self.phase, self.t, self.t_lift, self.climb_to = "FORWARD", 0.0, 0.0, None
+            self.plane.reset()
+
+        def crash(self, text):
+            self.phase, self.mode = "CRASHED", text
+            self.motors.off()
+            self.pusher.throttle, self.servos.cmd = 0.0, np.zeros(4)
+
+        def update(self, st, pilot, dt):
+            if self.phase == "CRASHED":
+                return self.crash(self.mode)
+            if self.req is not None:
+                self.begin(st)
+            c, hv, pl = CFG["transition"], self.hover, self.plane
+            self.t += dt
+            if self.phase == "CLIMB":        # like hover: holds the position, Q / E still turn the nose
+                vz = c["climb_speed"] * float(np.clip((self.climb_to - st["p"][2]) / 4.0, 0.2, 1.0))
+                hv.update(st, dict(pilot, stick=np.zeros(2), climb=vz / CFG["climb_speed"]), dt)
+                self.mode = f"AUTO: CLIMB TO {self.climb_to:.0f} m  (Q / E = heading)"
+                if hv.mode.startswith("CRASHED"):
+                    return self.crash(hv.mode)
+                if st["p"][2] > self.climb_to - 0.5:
+                    self.start_forward()
+                return
+            if st["hit"]:
+                return self.crash("CRASHED - press Stop")
+
+            w, lift, V = self.wing(st)
+            yaw = st["yaw"]
+            # the lift motors hold wings level and the nose up by the cruise angle of attack (as in plane flight)
+            tilt = -G * math.tan(self.trim["alpha"]) * np.array([math.cos(yaw), math.sin(yaw)])
+            calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0)
+            pl.update(dict(st, hit=False), calm, dt)     # surfaces, as the plane autopilot wants them
+            surf = self.servos.cmd.copy()
+            hv.update(st, calm, dt, tilt=tilt, lift=lift)
+            if hv.mode.startswith("CRASHED"):
+                return self.crash(hv.mode)
+            self.servos.cmd = w * surf       # the surfaces do more as the air gets faster
+            share = float(self.motors.cmd.sum()) / (self.m * G)
+
+            if self.phase == "FORWARD":
+                self.thr = min(c["throttle"], self.thr + c["throttle_rate"] * dt)
+                self.mode = f"AUTO: SPEEDING UP {V:.1f} / {self.v1:.1f} m/s, lift motors {100 * share:.0f}%"
+                if self.t > c["timeout"]:
+                    self.mode = f"AUTO: TOO SLOW ({V:.1f} m/s) - more pusher thrust needed"
+                self.t_lift = self.t_lift + dt if V >= self.v1 and share < c["lift_off_share"] else 0.0
+                if self.t_lift > 0.5:
+                    self.phase, self.t = "FADE", 0.0
+            elif self.phase == "FADE":
+                k = max(0.0, 1.0 - self.t / c["fade_time"])
+                self.motors.cmd = self.motors.cmd * k
+                self.mode = f"AUTO: LIFT MOTORS OFF {100 * k:.0f}%"
+                if k <= 0.0:                 # plane flight: the pilot flies with the plane controls
+                    self.motors.off()
+                    pl.reset()
+                    self.thr = self.trim["throttle"]
+                    self.phase, self.finished = None, "PLANE"
+            elif self.phase == "BACK":
+                self.thr = 0.0
+                self.mode = f"AUTO: SLOWING DOWN {V:.1f} m/s, lift motors {100 * share:.0f}%"
+                if V < self.v0:              # hover: brakes to a stop and holds the position
+                    hv.hold_xy = None
+                    self.servos.cmd = np.zeros(4)
+                    self.phase, self.finished = None, "HOVER"
+            self.pusher.throttle = self.thr
+
+    class DroneSim:
+        def __init__(self):
+            self.keys = set()            # кнопки запасной панели
+            self.kb = set()              # клавиатура: U / D
+            self.btn_held = False
+            self.joy = (0.0, 0.0)        # вправо, вперёд: -1..1
+            self.drag = False
+            self.up_frames = 0
+            self.key_seen = False
+            self.was_focused = False
+            self.x11 = X11Keys()
+            self.native_win = self.native_id()
+            self.filter_sub = None
+            self.hidden_keys = set()     # keys that fly the drone now, so Isaac Sim must not see them
+            self.arrows_on = False       # стрелки сейчас управляют дроном
+            self.eaten = set()           # стрелки, нажатие которых скрыто от Isaac Sim
+            self.alt_label = None
+            self.view_yaw = 0.0
+            self.placed = {}             # окно -> (размеры вьюпорта, наша позиция)
+            self.params = None
+            self.phys_sub = self.stop_sub = self.cam_sub = self.input_sub = None
+            self.win = self.lock_btn = self.label = None
+            self.joy_win = self.joy_area = self.knob = self.joy_label = None
+            self.inp = carb.input.acquire_input_interface()
+            self.appwin = omni.appwindow.get_default_app_window()
+            self.info = "Press Play to fly"
+            self.motors = self.ctrl = self.pusher = self.servos = self.aero = self.trim = None
+            self.launch_n = self.tidy_n = 0  # frame counters: launch steps, clean-up after Stop
+            self.surf_sent = None
+            self.models, self.controllers = [], {}
+            self.flight_mode = "HOVER"       # STAGE 3: HOVER / AUTO / PLANE
+            self.tel, self.bars, self.tel_labels = None, {}, {}
+            self.spin_sent = None
+            self.swing_to = 0.0
+            self.swing = 0.0
+            self.bottom = 0.0
+            self.reset()
+
+        # ======================= ПОЛЁТ =======================
+        def reset(self):
+            self.keys.clear()
+            self.last = None
+            self.vel = np.zeros(3)
+            self.tel = None
+            self.ticks = 0
+            for x in [*self.models, *self.controllers.values()]:
+                x.reset()
+
+        def prepare(self):
+            """Проверяет физику дрона, исправляет известные проблемы, считает массу и центр масс."""
+            st = omni.usd.get_context().get_stage()
+            base = st.GetPrimAtPath(BASE) if st else None
+            if not base:
+                print("[DRONE] Drone not found:", BASE)
+                return False
+            todo, root = [], st.GetRootLayer()
+            d = st.GetPrimAtPath(DRONE)
+            vs = d.GetVariantSets()
+            if vs.HasVariantSet("Physics") and vs.GetVariantSelection("Physics") != "physx":
+                todo.append(("Physics variant -> physx",
+                             lambda: vs.GetVariantSet("Physics").SetVariantSelection("physx")))
+            j = st.GetPrimAtPath(DRONE + "/Physics/root_joint")
+            if j and j.IsActive():
+                todo.append(("root_joint disabled", lambda: j.SetActive(False)))
+            spec = root.GetPrimAtPath(BASE)
+            op = spec.GetInfo("apiSchemas") if spec and spec.HasInfo("apiSchemas") else None
+            if op and any("Articulation" in x for x in op.deletedItems):
+                def restore():
+                    new = Sdf.TokenListOp()
+                    new.prependedItems, new.appendedItems = op.prependedItems, op.appendedItems
+                    new.deletedItems = [x for x in op.deletedItems if "Articulation" not in x]
+                    spec.SetInfo("apiSchemas", new)
+                todo.append(("articulation restored", restore))
+            stopped = omni.timeline.get_timeline_interface().is_stopped()
+            js = root.GetPrimAtPath(DRONE + "/Physics")
+            stale = [(c, p) for c in (js.nameChildren if js else []) for p in c.properties
+                     if p.name.startswith("state:")]
+            if stale and stopped:      # во время Play эти значения нормальны - их пишет физика
+                todo.append((f"{len(stale)} saved joint states removed",
+                             lambda: [c.RemoveProperty(p) for c, p in stale]))
+            if todo and not stopped:
+                print("[DRONE] Press Stop and run the script again. To fix:", [t[0] for t in todo])
+                return False
+            with Usd.EditContext(st, root):
+                for text, fn in todo:
+                    fn()
+                    print("[DRONE] fixed in open scene:", text)
+            base = st.GetPrimAtPath(BASE)
+            if not base.HasAPI(UsdPhysics.RigidBodyAPI):
+                print("[DRONE] base_link has no RigidBodyAPI (drone physics not loaded)")
+                return False
+            M0 = UsdGeom.Xformable(base).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            sc = [M0.GetRow3(i).GetLength() for i in range(3)]
+            if max(abs(x - 1) for x in sc) > 1e-3:
+                print("[DRONE] WARNING: drone scale is", sc, "- set Scale to 1,1,1")
+                return False
+            if stopped:
+                # remove our own changes from an earlier run, so we start from the model's values
+                self.end_launch()
+                ses = st.GetSessionLayer().GetPrimAtPath(BASE)
+                for n in ("physics:mass", "physics:diagonalInertia"):
+                    if ses and n in ses.properties:
+                        ses.RemoveProperty(ses.properties[n])
+                self.fit_mass(st, base)
+            inv, m_sum, com = M0.GetInverse(), 0.0, np.zeros(3)
+            parts = []
+            for p in Usd.PrimRange(base):
+                if p.HasAPI(UsdPhysics.RigidBodyAPI):
+                    api = UsdPhysics.MassAPI(p)
+                    m, c = api.GetMassAttr().Get() or 0.0, api.GetCenterOfMassAttr().Get()
+                    M = UsdGeom.Xformable(p).ComputeLocalToWorldTransform(Usd.TimeCode.Default()) * inv
+                    c = np.array(M.Transform(Gf.Vec3d(c) if c is not None else Gf.Vec3d(0)))
+                    com += m * c
+                    m_sum += m
+                    q = api.GetPrincipalAxesAttr().Get()
+                    q = Gf.Quatd(q) if q is not None and q.GetLength() > 0.5 else Gf.Quatd(1)
+                    ax = np.array([M.TransformDir(Gf.Rotation(q).TransformDir(Gf.Vec3d(*e))) for e in np.eye(3).tolist()])
+                    d_i = api.GetDiagonalInertiaAttr().Get()
+                    parts.append((m, c, ax.T @ np.diag([float(x) for x in d_i or (0, 0, 0)]) @ ax))
+            if m_sum <= 0:
+                print("[DRONE] drone mass is zero")
+                return False
+            if abs(m_sum - CFG["mass"]) > 0.01:
+                print(f"[DRONE] mass is {m_sum:.2f} kg but the config says {CFG['mass']}. Press Stop and run again.")
+                return False
+            com = com / m_sum
+            J = sum(I + m * ((c - com) @ (c - com) * np.eye(3) - np.outer(c - com, c - com)) for m, c, I in parts)
+            self.params = dict(m=m_sum, com=com, J=J)
+            # ---- lift motors: positions come from the model
+            pos = {}
+            for n, (link, spin) in CFG["motors"].items():
+                lp, jp = st.GetPrimAtPath(f"{BASE}/{link}"), st.GetPrimAtPath(f"{DRONE}/Physics/{link}_joint")
+                if not lp or not jp:
+                    print("[DRONE] propeller link or joint not found:", link)
+                    return False
+                q0 = UsdPhysics.Joint(jp).GetLocalPos0Attr().Get()
+                pos[n] = np.array([float(x) for x in q0])
+            self.motors = LiftMotors(pos, com, m_sum)
+            self.pusher, self.servos = Pusher(), Servos()
+            self.aero = Aero(self.servos, com)
+            self.models = [self.motors, AirDrag(self.motors, com), self.pusher, self.aero]
+            self.trim = find_trim(self.models, self.aero, self.pusher, com, m_sum, CFG["cruise_speed"])
+            # angle of attack sweep: stall speed and zero-lift angle of the whole wing
+            sweep = np.radians(np.arange(-12, 20, 0.1))
+            cls = [self.aero.compute(np.array([math.cos(x), 0, -math.sin(x)]) * 20, np.zeros(3), np.zeros(4))[2]
+                   for x in sweep]
+            top = int(np.argmax(cls))
+            self.cl_max, self.alpha_stall = cls[top], math.degrees(sweep[top])
+            self.v_stall = math.sqrt(2 * m_sum * G / (CFG["air_density"] * CFG["wing"]["area"] * self.cl_max))
+            zero = float(np.interp(0.0, cls[:top], sweep[:top]))
+            hover = HoverController(self.motors, m_sum, J, self.pusher, self.servos)
+            plane = PlaneController(self.motors, self.pusher, self.servos, self.trim, zero)
+            tc = CFG["transition"]
+            vs = tc["stall_speed"] or self.v_stall
+            v1 = tc["full_plane_speed"] or min(1.2 * vs, CFG["cruise_speed"] - 1.0)
+            v0 = tc["blend_start"] or 0.6 * vs
+            if not 0 < v0 < v1:
+                raise ValueError("transition: blend_start must be lower than full_plane_speed")
+            self.controllers = {"HOVER": hover, "PLANE": plane,
+                                "AUTO": AutoController(hover, plane, self.motors, self.pusher, self.servos, self.aero,
+                                                       m_sum, self.trim, (v0, v1))}
+            print(f"[DRONE] TRANSITION: the wing starts to help at {v0:.1f} m/s, lift motors stop above {v1:.1f} m/s "
+                  f"(stall {vs:.1f} m/s). AUTO climbs to {tc['altitude']:.0f} m first")
+            self.ctrl = self.controllers[self.flight_mode]
+            print("[DRONE] Lift motors (position in base_link axes: X nose, Y left, Z up):")
+            for n, f in zip(self.motors.names, self.motors.trim):
+                print(f"[DRONE]   {n} {CFG['motors'][n][0]:<17} {np.round(pos[n], 4)} m  spin {CFG['motors'][n][1]:<3}  "
+                      f"hover thrust {f:.1f} N")
+            self.setup_plane(com, m_sum)
+            print(f"[DRONE] max thrust {self.motors.max:.1f} N per motor, inertia Ixx Iyy Izz = "
+                  f"{np.round(np.diag(J), 2)} kg*m2")
+            # ---- velocity drives that spin the propellers (session layer: not saved to the scene file)
+            if stopped:
+                with Usd.EditContext(st, st.GetSessionLayer()):
+                    for n in self.motors.names:
+                        jp = st.GetPrimAtPath(f"{DRONE}/Physics/{CFG['motors'][n][0]}_joint")
+                        dr = UsdPhysics.DriveAPI.Apply(jp, "angular")
+                        dr.CreateTypeAttr("force")
+                        dr.CreateStiffnessAttr(0.0)
+                        dr.CreateDampingAttr(0.0002)
+                        dr.CreateMaxForceAttr(0.2)
+                        dr.CreateTargetVelocityAttr(0.0)
+                    jp = st.GetPrimAtPath(f"{DRONE}/Physics/{CFG['pusher']['link']}_joint")
+                    dr = UsdPhysics.DriveAPI.Apply(jp, "angular")
+                    for at, x in ((dr.CreateStiffnessAttr, 0.0), (dr.CreateDampingAttr, 0.0002),
+                                  (dr.CreateMaxForceAttr, 0.2), (dr.CreateTargetVelocityAttr, 0.0)):
+                        at(x)
+                    for n in CFG["surfaces"]["joints"]:      # position drives = servos
+                        dr = UsdPhysics.DriveAPI.Apply(st.GetPrimAtPath(f"{DRONE}/Physics/{n}_joint"), "angular")
+                        for at, x in ((dr.CreateStiffnessAttr, 0.5), (dr.CreateDampingAttr, 0.01),
+                                      (dr.CreateMaxForceAttr, 2.0), (dr.CreateTargetPositionAttr, 0.0)):
+                            at(x)
+            self.spin_sent = self.surf_sent = None
+            if stopped:
+                cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+                r = cache.ComputeWorldBound(d).ComputeAlignedRange()
+                self.bottom = r.GetMin()[2] - M0.ExtractTranslation()[2]
+            else:
+                self.bottom = -0.25      # измерено заранее; во время полёта габариты неточны
+            print(f"[DRONE] mass {m_sum:.2f} kg, center of mass {np.round(self.params['com'], 4)}, "
+                  f"lowest point {self.bottom:.3f} m from body center")
+            return True
+
+        def setup_plane(self, com, mass):
+            """Prints the measured geometry and the calculated flight values."""
+            w, t, f, tr = CFG["wing"], CFG["tail"], CFG["fins"], self.trim
+            print(f"[DRONE] WING  span {w['span']:.3f} m, mean chord {w['mean_chord']:.3f} m, area {w['area']:.3f} m2, "
+                  f"aspect ratio {self.aero.ar:.1f}, dihedral {w['dihedral']} deg")
+            print(f"[DRONE] TAIL  area {t['area']:.4f} m2, span {t['span']:.3f} m.  "
+                  f"FINS  lower {f['lower'][0]:.4f} m2, upper {f['upper'][0]:.4f} m2")
+            xq = float(self.aero.r[:self.aero.nw, 0] @ self.aero.area[:self.aero.nw]) / w["area"]
+            print(f"[DRONE] centre of mass is {100 * (xq - com[0]):.1f} cm behind the wing quarter chord "
+                  f"({25 + 100 * (xq - com[0]) / w['mean_chord']:.0f}% of the mean chord)")
+            print(f"[DRONE] CRUISE {CFG['cruise_speed']:.1f} m/s: angle of attack {math.degrees(tr['alpha']):+.1f}, elevator "
+                  f"{math.degrees(tr['elevator']):+.1f} deg, thrust {tr['thrust']:.1f} N, throttle {100 * tr['throttle']:.0f}%, "
+                  f"lift/drag {mass * G / tr['thrust']:.1f}")
+            print(f"[DRONE] STALL  max wing CL {self.cl_max:.2f} at {self.alpha_stall:.1f} deg -> {self.v_stall:.1f} m/s.  "
+                  f"Static margin at cruise {100 * tr['margin']:.1f}% (more than 0 = stable)")
+
+        # ======================= STAGE 3: MODE BUTTONS =======================
+        def set_mode(self, m):
+            """HOVER / AUTO / PLANE buttons. In flight the change goes through AutoController (smooth transition)."""
+            if not self.ctrl or self.launch_n:
+                return
+            tl = omni.timeline.get_timeline_interface()
+            auto, cur = self.controllers["AUTO"], self.flight_mode
+            if tl.is_stopped():
+                if m == "PLANE":             # there is no runway: start in the air at cruise speed
+                    self.launch()
+                    return
+                if self.tidy_n:
+                    self.tidy_n = 0
+                    self.end_launch()
+                self.flight_mode, self.ctrl = m, self.controllers[m]
+                self.reset()
+                print(f"[DRONE] mode {m}")
+                if m == "AUTO":              # take off, climb and go into plane flight
+                    tl.play()
+                return
+            if cur == "AUTO" and auto.phase == "CRASHED":
+                return
+            if m == "HOVER":
+                if cur == "HOVER":
+                    return
+                if cur == "AUTO" and auto.phase == "CLIMB":      # still slow: hover holds this height
+                    self.flight_mode, self.ctrl = "HOVER", self.controllers["HOVER"]
+                    self.controllers["HOVER"].hold_z = float(self.last[0][2]) if self.last else None
+                    return
+            elif cur == "PLANE":             # AUTO / PLANE while flying as a plane: nothing to do
+                return
+            auto.request(m, cur)
+            self.flight_mode, self.ctrl = "AUTO", auto
+            print(f"[DRONE] {m} pressed: transition from {cur}")
+
+        # ======================= TEST LAUNCH =======================
+        def launch(self):
+            """TEMPORARY (until STAGE 3): starts in plane flight at cruise speed. Steps run in poll_input()."""
+            if not self.ctrl:
+                return
+            omni.timeline.get_timeline_interface().stop()
+            self.launch_n, self.tidy_n = 1, 0
+
+        def run_launch(self):
+            if self.tidy_n:                  # a few frames after Stop
+                self.tidy_n -= 1
+                if not self.tidy_n and omni.timeline.get_timeline_interface().is_stopped():
+                    self.end_launch()
+            if not self.launch_n:
+                return
+            self.launch_n += 1
+            if self.launch_n == 8:
+                self.place_for_launch()
+            elif self.launch_n == 14:
+                self.launch_n = 0
+                self.flight_mode, self.ctrl = "PLANE", self.controllers["PLANE"]
+                self.reset()
+                omni.timeline.get_timeline_interface().play()
+                print(f"[DRONE] LAUNCH: plane mode, {CFG['cruise_speed']} m/s at {CFG['launch']['position'][2]} m")
+
+        def place_for_launch(self):
+            """Start position and speed, only in the session layer (never saved to the scene file)."""
+            st = omni.usd.get_context().get_stage()
+            prim, c = st.GetPrimAtPath(DRONE), CFG["launch"]
+            h, al, V = math.radians(c["heading"]), self.trim["alpha"], CFG["cruise_speed"]
+            par = UsdGeom.Xformable(prim.GetParent()).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            pos = par.GetInverse().Transform(Gf.Vec3d(*c["position"]))
+            rot = (Gf.Rotation(Gf.Vec3d(0, 1, 0), -math.degrees(al)) * Gf.Rotation(Gf.Vec3d(0, 0, 1), c["heading"])).GetQuat()
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                prim.GetAttribute("xformOp:translate").Set(Gf.Vec3d(pos))
+                prim.GetAttribute("xformOp:orient").Set(Gf.Quatf(rot))
+                UsdPhysics.RigidBodyAPI(st.GetPrimAtPath(BASE)).GetVelocityAttr().Set(
+                    Gf.Vec3f(V * math.cos(h), V * math.sin(h), 0.0))
+
+        def end_launch(self):
+            """Removes the launch position and speed: the drone is at its normal start again, in HOVER."""
+            st = omni.usd.get_context().get_stage()
+            ses = st.GetSessionLayer()
+            for path, names in ((DRONE, ("xformOp:translate", "xformOp:orient")), (BASE, ("physics:velocity",))):
+                spec = ses.GetPrimAtPath(path)
+                for n in names:
+                    if spec and n in spec.properties:
+                        spec.RemoveProperty(spec.properties[n])
+            self.flight_mode = "HOVER"
+            if self.controllers:
+                self.ctrl = self.controllers["HOVER"]
+                self.reset()
+
+        @staticmethod
+        def fit_mass(st, base):
+            """Changes base_link so the total mass equals the config value (session layer only)."""
+            api = UsdPhysics.MassAPI(base)
+            total = sum(UsdPhysics.MassAPI(p).GetMassAttr().Get() or 0.0
+                        for p in Usd.PrimRange(base) if p.HasAPI(UsdPhysics.RigidBodyAPI))
+            old = api.GetMassAttr().Get() or 0.0
+            new = old + CFG["mass"] - total
+            if abs(new - old) < 1e-3 or old <= 0:
+                return
+            if new <= 0:
+                print("[DRONE] config mass is too small")
+                return
+            inertia = api.GetDiagonalInertiaAttr().Get()
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                api.GetMassAttr().Set(new)
+                if inertia is not None:
+                    api.GetDiagonalInertiaAttr().Set(inertia * (new / old))
+            print(f"[DRONE] total mass changed from {total:.2f} to {CFG['mass']:.2f} kg (config)")
+
+        @staticmethod
+        def physx_pose():
+            t = get_physx_interface().get_rigidbody_transformation(BASE)
+            if not t.get("ret_val"):
+                return None
+            p = np.array([float(v) for v in t["position"]])
+            x, y, z, w = [float(v) for v in t["rotation"]]      # порядок x,y,z,w
+            R = np.array([[1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],
+                          [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],
+                          [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])
+            return p, R
+
+        def on_step(self, dt):
+            try:
+                self.step(dt)
+            except Exception as e:
+                if not str(self.info).startswith("Error"):
+                    carb.log_error(f"[DRONE] {e!r}")
+                self.info = f"Error: {e}"
+
+        def pilot(self, yaw):
+            """Joystick + buttons + keys -> pilot commands. Stick = world X/Y direction, length 0..1."""
+            k = self.keys | self.kb
+            r, ang = self.joy_command()
+            a = (self.view_yaw if self.cam_sub is not None else yaw) - ang
+            stick = r * np.array([math.cos(a), math.sin(a)])
+            f, l = ("F" in k) - ("B" in k), ("L" in k) - ("R" in k)
+            c, s = math.cos(yaw), math.sin(yaw)
+            stick = stick + BTN_STICK * np.array([c * f - s * l, s * f + c * l])
+            stick = stick / max(1.0, float(np.linalg.norm(stick)))
+            x, y = r * math.sin(ang) - l, r * math.cos(ang) + f       # for plane mode: right, up
+            return dict(stick=stick, raw=(max(-1.0, min(1.0, x)), max(-1.0, min(1.0, y))), climb=("U" in k) - ("D" in k), yaw=("TL" in k) - ("TR" in k))
+
+        def push(self, force, point):
+            """One real force (world axes, N) on base_link at a world point."""
+            get_physx_simulation_interface().apply_force_at_pos(
+                omni.usd.get_context().get_stage_id(), PhysicsSchemaTools.sdfPathToInt(BASE),
+                carb.Float3(*map(float, force)), carb.Float3(*map(float, point)), "Force")
+
+        def twist(self, torque, point):
+            """Pure torque (world axes) as two equal and opposite forces 1 m apart. Their sum is zero."""
+            n = float(np.linalg.norm(torque))
+            if n < 1e-6:
+                return
+            t = torque / n
+            u = np.cross(t, np.eye(3)[int(np.argmin(np.abs(t)))])
+            u /= np.linalg.norm(u)
+            f = np.cross(t, u) * n
+            self.push(f, point + 0.5 * u)
+            self.push(-f, point - 0.5 * u)
+
+        def step(self, dt):
+            pose = self.physx_pose() if self.ctrl and dt > 0 else None
+            if pose is None:
+                return
+            p, R = pose
+            yaw = math.atan2(R[1, 0], R[0, 0])
+            com = self.params["com"]
+            cw = p + R @ com
+            if self.last is None or np.linalg.norm(p - self.last[0]) > 2.0:
+                self.ctrl.start(dict(p=p, yaw=yaw))
+                v, om = np.zeros(3), np.zeros(3)
+                if self.flight_mode == "PLANE":      # the launch speed
+                    h = math.radians(CFG["launch"]["heading"])
+                    v = CFG["cruise_speed"] * np.array([math.cos(h), math.sin(h), 0.0])
+                self.vel = v
+            else:
+                v = (cw - self.last[2]) / dt                             # speed of the centre of mass
+                dR = self.last[1].T @ R
+                om = np.array([dR[2, 1]-dR[1, 2], dR[0, 2]-dR[2, 0], dR[1, 0]-dR[0, 1]]) / (2 * dt)
+            hit = float(np.linalg.norm(v - self.vel)) > 4.0              # sudden stop = crash
+            self.last, self.vel = (p, R, cw), v
+
+            self.read_keys()                 # keys are polled on EVERY physics step
+            self.ctrl.update(dict(p=p, v=v, R=R, om=om, yaw=yaw, hit=hit), self.pilot(yaw), dt)
+            auto = self.controllers.get("AUTO")
+            if self.ctrl is auto and auto.finished:          # STAGE 3: the transition is over
+                self.flight_mode, self.ctrl = auto.finished, self.controllers[auto.finished]
+                auto.finished = None
+                print("[DRONE] transition done:", self.flight_mode)
+            for x in (self.motors, self.pusher, self.servos):
+                x.update(dt)
+            vb = R.T @ v
+            for model in self.models:        # every force acts where it is really produced
+                forces, torque = model.wrench(vb, om)
+                for f, q in forces:
+                    self.push(R @ f, p + R @ q)
+                self.twist(R @ torque, cw)
+
+            self.ticks += 1
+            if self.ticks % 3 == 0:
+                self.spin_props()
+            self.move_surfaces()
+            air = float(np.linalg.norm(vb))
+            self.tel = dict(mode=self.ctrl.mode, alt=p[2], target=self.ctrl.hold_z, speed=float(np.linalg.norm(v[:2])),
+                            vz=v[2], roll=math.degrees(math.atan2(R[2, 1], R[2, 2])),
+                            pitch=math.degrees(math.asin(float(np.clip(R[2, 0], -1, 1)))),
+                            yaw=math.degrees(yaw), thrust=self.motors.thrust.copy(), airspeed=air,
+                            alpha=math.degrees(math.atan2(-vb[2], vb[0])) if air > 3.0 else None,
+                            throttle=self.pusher.throttle, push=self.pusher.thrust, stall=self.aero.stall,
+                            protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle))
+
+        def spin_props(self):
+            """Visual propeller speed, proportional to thrust (joint velocity drives)."""
+            vis = CFG["prop_visual_rev_per_s"] * 360.0
+            w = np.append(self.motors.spin * self.motors.thrust / self.motors.max,
+                          CFG["pusher"]["spin"] * self.pusher.power) * vis
+            if self.spin_sent is not None and np.max(np.abs(w - self.spin_sent)) < 10.0:
+                return
+            self.spin_sent = w
+            links = [CFG["motors"][n][0] for n in self.motors.names] + [CFG["pusher"]["link"]]
+            self.set_drives(links, "drive:angular:physics:targetVelocity", w)
+
+        def move_surfaces(self):
+            """The visible ailerons, elevator and rudder follow the servo angles."""
+            a = np.degrees(self.servos.angle)
+            if self.surf_sent is None or np.max(np.abs(a - self.surf_sent)) > 0.1:
+                self.surf_sent = a
+                self.set_drives(CFG["surfaces"]["joints"], "drive:angular:physics:targetPosition", a)
+
+        @staticmethod
+        def set_drives(links, name, values):
+            st = omni.usd.get_context().get_stage()
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                for n, x in zip(links, values):
+                    st.GetPrimAtPath(f"{DRONE}/Physics/{n}_joint").GetAttribute(name).Set(float(x))
+
+        def update_panel(self):
+            if not self.label:
+                return
+            t = self.tel
+            if self.info.startswith("Error") or t is None:
+                txt = [f"MODE: {self.flight_mode}   {self.info}", "Altitude -   Speed -", "Roll -   Pitch -   Yaw -",
+                       "Airspeed -   Angle of attack -", "Throttle -", "Ailerons -   Elevator -   Rudder -"]
+            else:
+                txt = [f"MODE: {t['mode']}",
+                       f"Altitude {t['alt']:.1f} m" + (f" (target {t['target']:.1f})" if t['target'] is not None
+                                                      else f" (climb {t['vz']:+.1f} m/s)") + f"   Speed {t['speed']:.1f} m/s",
+                       f"Roll {t['roll']:+.1f}   Pitch {t['pitch']:+.1f}   Yaw {t['yaw']:+.0f} deg",
+                       f"Airspeed {t['airspeed']:.1f} m/s   Angle of attack "
+                       + ("-" if t['alpha'] is None else f"{t['alpha']:+.1f} deg"),
+                       f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
+                       "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
+                if self.flight_mode in ("PLANE", "AUTO") and not t["mode"].startswith("CRASHED"):
+                    txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else "")
+            for lab, x in zip((self.label, *self.tel_labels.values()), txt):
+                if lab.text != x:
+                    lab.text = x
+            for i, (bar, lab) in enumerate(self.bars.values()):
+                f = float(t["thrust"][i]) if t else 0.0
+                part = f / self.motors.max
+                bar.width = ui.Percent(max(0.5, min(100.0, 100 * part)))
+                lab.text = f"{f:5.1f} N  {100 * part:3.0f}%"
+
+        def on_stop(self, _=None):
+            self.reset()
+            self.spin_sent = self.surf_sent = None
+            self.info = "Press Play to fly"
+            if not self.launch_n:            # not the Stop of a new launch
+                self.tidy_n = 4
+
+        # ======================= КАМЕРА =======================
+        # Отдельной камеры нет: пока вид закреплён, двигаем обычную Perspective-камеру.
+        # UNLOCK удаляет подписку, и камера остаётся на месте как обычная свободная.
+        def drone_pose(self):
+            if not omni.timeline.get_timeline_interface().is_stopped():
+                pose = self.physx_pose()
+                if pose:
+                    return pose[0], math.atan2(pose[1][1, 0], pose[1][0, 0])
+            prim = omni.usd.get_context().get_stage().GetPrimAtPath(BASE)
+            M = UsdGeom.Xformable(prim).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            f = M.TransformDir(Gf.Vec3d(1, 0, 0))
+            return np.array(M.ExtractTranslation()), math.atan2(f[1], f[0])
+
+        def wanted_view(self):
+            p, _ = self.drone_pose()
+            a = self.cam_head + self.swing
+            eye = np.array([p[0] - DIST * math.cos(a), p[1] - DIST * math.sin(a), p[2] + self.bottom + HEIGHT])
+            return eye, np.array([p[0], p[1], p[2] + LOOK_UP])
+
+        def set_camera(self, eye, look):
+            d = look - eye
+            n = float(np.linalg.norm(d))
+            if n < 0.1:
+                return
+            st = omni.usd.get_context().get_stage()
+            prim = st.GetPrimAtPath(PERSP)
+            rot = (90.0 + math.degrees(math.asin(d[2] / n)), 0.0, math.degrees(math.atan2(d[1], d[0])) - 90.0)
+            with Usd.EditContext(st, st.GetSessionLayer()):      # в файл сцены не попадает
+                with Sdf.ChangeBlock():
+                    for name, val in (("xformOp:translate", eye), ("xformOp:rotateXYZ", rot)):
+                        at = prim.GetAttribute(name)
+                        at.Set(type(at.Get())(*[float(x) for x in val]))
+                    # точка, вокруг которой вращает Alt+drag после UNLOCK
+                    at = prim.GetAttribute("omni:kit:centerOfInterest")
+                    if at:
+                        at.Set(Gf.Vec3d(0, 0, -n))
+
+        def lock(self):
+            st = omni.usd.get_context().get_stage()
+            vp = get_active_viewport()
+            if not st or not vp or not st.GetPrimAtPath(BASE):
+                print("[DRONE] cannot lock camera: no viewport or drone")
+                return
+            prim = st.GetPrimAtPath(PERSP)
+            order = [o.GetOpName() for o in UsdGeom.Xformable(prim).GetOrderedXformOps()]
+            if order[:2] != ["xformOp:translate", "xformOp:rotateXYZ"]:
+                print("[DRONE] unexpected Perspective camera transform:", order)
+                return
+            p, head = self.drone_pose()
+            # начинаем с текущего вида, затем плавно переходим за дрон
+            M = UsdGeom.Xformable(st.GetPrimAtPath(vp.camera_path)).ComputeLocalToWorldTransform(Usd.TimeCode.Default())
+            eye0, fwd = np.array(M.ExtractTranslation()), np.array(M.TransformDir(Gf.Vec3d(0, 0, -1)))
+            self.start_view = (eye0, eye0 + fwd / np.linalg.norm(fwd) * max(np.linalg.norm(p - eye0), 1.0))
+            self.blend, self.cam_head = 0.0, head
+            self.view_yaw = math.atan2(fwd[1], fwd[0])
+            self.swing = self.swing_to = 0.0
+            self.set_camera(*self.start_view)
+            if str(vp.camera_path) != PERSP:
+                vp.camera_path = PERSP
+            self.cam_sub = carb.eventdispatcher.get_eventdispatcher().observe_event(
+                event_name=omni.kit.app.GLOBAL_EVENT_UPDATE, on_event=self.on_cam, observer_name="drone_sim.camera")
+            if self.lock_btn:
+                self.lock_btn.text = TXT_UNLOCK
+            eye, _ = self.wanted_view()
+            print(f"[DRONE] camera LOCKED: drone {np.round(p, 2)}, nose {math.degrees(head):.1f} deg (+X body axis), "
+                  f"bottom offset {self.bottom:.3f}, camera eye {np.round(eye, 2)}")
+
+        def unlock(self):
+            self.cam_sub = None
+            if self.lock_btn:
+                self.lock_btn.text = TXT_LOCK
+
+        def toggle_lock(self):
+            if self.cam_sub is None:
+                self.lock()
+            else:
+                self.unlock()
+
+        def on_cam(self, e):
+            try:
+                dt = min(max(float(e["dt"]), 1e-4), 0.1)
+                _, head = self.drone_pose()
+                self.cam_head += wrap(head - self.cam_head) * (1 - math.exp(-HEAD_RATE * dt))
+                self.swing += (self.swing_to - self.swing) * (1 - math.exp(-SWING_RATE * dt))
+                eye, look = self.wanted_view()
+                if self.blend < 1.0:
+                    self.blend = min(1.0, self.blend + dt / BLEND_T)
+                    b = self.blend * self.blend * (3 - 2 * self.blend)
+                    eye = self.start_view[0] * (1 - b) + eye * b
+                    look = self.start_view[1] * (1 - b) + look * b
+                self.set_camera(eye, look)
+                if np.hypot(*(look - eye)[:2]) > 0.1:
+                    self.view_yaw = math.atan2(look[1] - eye[1], look[0] - eye[0])
+            except Exception as ex:
+                print("[DRONE] camera stopped:", repr(ex))
+                self.unlock()
+
+        def rotate_cam(self, deg):
+            self.swing_to += math.radians(deg)
+
+        def cam_behind(self):
+            self.swing = wrap(self.swing)        # кратчайшим путём
+            self.swing_to = 0.0
+
+        # ======================= ВВОД =======================
+        # Подписок на события нет: Isaac Sim не доставляет их, когда активно текстовое поле,
+        # а навигация камеры может забрать их себе. Каждый кадр читаем состояние клавиш и мыши,
+        # поэтому скрипт ничего не перехватывает и не мешает управлению видом.
+        def key_down(self, *keys):
+            kb = self.appwin.get_keyboard()
+            return any(self.inp.get_keyboard_value(kb, k) > 0 for k in keys)
+
+        def mouse_down(self, button):
+            return self.inp.get_mouse_value(self.appwin.get_mouse(), button) > 0
+
+        def mouse_pos(self):
+            p = self.inp.get_mouse_coords_pixel(self.appwin.get_mouse())
+            k = ui.Workspace.get_dpi_scale() or 1.0
+            return p[0] / k, p[1] / k
+
+        def native_id(self):
+            """X11-номер главного окна Isaac Sim (0 - неизвестно)."""
+            try:
+                cap = carb.windowing.acquire_windowing_interface().get_native_window(self.appwin.get_window())
+                api = ctypes.pythonapi
+                api.PyCapsule_GetName.restype, api.PyCapsule_GetName.argtypes = ctypes.c_char_p, [ctypes.py_object]
+                api.PyCapsule_GetPointer.restype = ctypes.c_void_p
+                api.PyCapsule_GetPointer.argtypes = [ctypes.py_object, ctypes.c_char_p]
+                return api.PyCapsule_GetPointer(cap, api.PyCapsule_GetName(cap)) or 0
+            except Exception:
+                return 0
+
+        def app_active(self):
+            return self.appwin.is_focused() or bool(self.native_win and self.x11.active_window() == self.native_win)
+
+        def drone_focus(self):
+            """W/S и стрелки: джойстик зажат ИЛИ активно окно дрона/вьюпорт (не Stage, не набор текста)."""
+            K = carb.input.KeyboardInput
+            if self.key_down(K.LEFT_CONTROL, K.RIGHT_CONTROL, K.LEFT_ALT, K.RIGHT_ALT,
+                             K.LEFT_SHIFT, K.RIGHT_SHIFT, K.LEFT_SUPER, K.RIGHT_SUPER):
+                return False
+            if self.drag:
+                return True
+            # у части окон (WindowHandle) поля focused нет
+            return not any(getattr(w, "focused", False) and w.visible and w.title not in WS_WINDOWS
+                           for w in ui.Workspace.get_windows())
+
+        def read_keys(self):
+            """Опрос клавиш высоты: состояние carb + физическое состояние от X-сервера."""
+            K, M = carb.input.KeyboardInput, carb.input.MouseInput
+            active = self.app_active()
+            # ушли в другую программу: отпускание клавиши может не прийти, carb не верим
+            use_carb = active or not self.was_focused
+            self.was_focused = self.was_focused or active
+            # X11 видит клавиши всегда, поэтому читаем его, только пока пользователь работает в Isaac Sim
+            use_x11 = active or self.drag
+            if use_x11:
+                self.x11.read()
+            focus = self.drone_focus()
+            playing = omni.timeline.get_timeline_interface().is_playing()
+            self.arrows_on = focus and playing
+            ws = focus and (self.drag or self.cam_sub is not None) and not self.mouse_down(M.RIGHT_BUTTON)
+            # Isaac Sim uses these too: Up = Select Parent, W/E/Q = move/rotate/select tools
+            self.hidden_keys = (({K.UP, K.DOWN} if self.arrows_on else set())
+                                | ({K.W, K.S, K.Q, K.E} if ws and playing else set()))
+            held, first = set(), None
+            for code, name, label, allowed in (
+                    ("U", "PAGE_UP", "Page Up", True), ("D", "PAGE_DOWN", "Page Down", True),
+                    ("U", "UP", "Arrow Up", self.arrows_on), ("D", "DOWN", "Arrow Down", self.arrows_on),
+                    ("U", "NUMPAD_9", "Numpad 9", focus), ("D", "NUMPAD_3", "Numpad 3", focus),
+                    ("U", "NUMPAD_8", "Numpad 8", focus), ("D", "NUMPAD_2", "Numpad 2", focus),
+                    ("U", "W", "W", ws), ("D", "S", "S", ws),
+                    ("TL", "Q", "Q", ws), ("TR", "E", "E", ws)):
+                if not allowed:
+                    continue
+                by_carb = use_carb and self.key_down(getattr(K, name))
+                by_x11 = use_x11 and self.x11.down(name)
+                if by_carb or by_x11:
+                    held.add(code)
+                    first = first or (label, by_carb, by_x11)
+            if first and not self.key_seen:
+                self.key_seen = True
+                print(f"[DRONE] KEYBOARD OK: first key received ({first[0]}), carb={first[1]}, X11={first[2]}, "
+                      f"joystick held={self.drag}, window focused={self.appwin.is_focused()}")
+            self.kb = held
+
+        def on_key_filter(self, event, *_):
+            """Hides a key from Isaac Sim ONLY while that key flies the drone. All other events pass."""
+            try:
+                if event.deviceType != carb.input.DeviceType.KEYBOARD:
+                    return True
+                e, T = event.event, carb.input.KeyboardEventType
+                if e.type not in (T.KEY_PRESS, T.KEY_REPEAT, T.KEY_RELEASE):
+                    return True
+                if e.type == T.KEY_PRESS and e.input in self.hidden_keys:
+                    self.eaten.add(e.input)
+                hide = e.input in self.eaten
+                if e.type == T.KEY_RELEASE:
+                    self.eaten.discard(e.input)
+                return not hide
+            except Exception:
+                return True
+
+        def on_input(self, _=None):
+            try:
+                self.poll_input()
+            except Exception as ex:
+                self.kb.clear()
+                self.release_joy()
+                if not getattr(self, "input_err", None):
+                    self.input_err = repr(ex)
+                    print("[DRONE] input error:", self.input_err)
+
+        def poll_input(self):
+            M = carb.input.MouseInput
+            self.read_keys()             # и каждый кадр: строка ALT работает и без Play
+
+            # отпускание мыши определяем и по её состоянию: оно надёжнее события
+            self.up_frames = 0 if self.mouse_down(M.LEFT_BUTTON) else self.up_frames + 1
+            if self.up_frames >= 3:
+                if self.drag:
+                    self.release_joy()
+                if self.btn_held:
+                    self.keys.clear()
+                    self.btn_held = False
+            if self.drag:
+                self.move_joy()
+            self.run_launch()
+            self.update_joy_text()
+            self.update_panel()
+            self.place_windows()
+
+        def press(self, key):
+            self.keys.add(key)
+            self.btn_held, self.up_frames = True, 0
+
+        # ======================= ДЖОЙСТИК =======================
+        def joy_command(self):
+            """(speed command 0..1, angle to the right of 'forward' in radians)"""
+            x, y = self.joy
+            r = min(math.hypot(x, y), 1.0)
+            if r < DEAD:
+                return 0.0, 0.0
+            return (r - DEAD) / (1 - DEAD), math.atan2(x, y)
+
+        def view_off(self):
+            """Camera direction minus nose direction (0 while there is no flight data)."""
+            return wrap(self.view_yaw - math.radians(self.tel["yaw"])) if self.tel else 0.0
+
+        def press_joy(self):
+            self.drag, self.up_frames = True, 0
+            self.move_joy()
+
+        def move_joy(self):
+            mx, my = self.mouse_pos()
+            a = self.joy_area
+            dx = mx - (a.screen_position_x + a.computed_width / 2)
+            dy = my - (a.screen_position_y + a.computed_height / 2)
+            n = math.hypot(dx, dy)
+            if n > TRAVEL:
+                dx, dy = dx * TRAVEL / n, dy * TRAVEL / n
+            self.set_joy(dx / TRAVEL, -dy / TRAVEL)
+
+        def release_joy(self):
+            self.drag = False
+            self.set_joy(0.0, 0.0)
+
+        def set_joy(self, x, y):
+            self.joy = (x, y)
+            if self.knob:
+                self.knob.offset_x = ui.Pixel((JOY - KNOB) / 2 + x * TRAVEL)
+                self.knob.offset_y = ui.Pixel((JOY - KNOB) / 2 - y * TRAVEL)
+
+        def update_joy_text(self):
+            if not self.joy_label:
+                return
+            spd, ang = self.joy_command()
+            ref = "CAMERA" if self.cam_sub is not None else "NOSE"
+            if spd > 0:
+                side = abs(math.sin(ang - (self.view_off() if self.cam_sub is not None else 0.0))) * spd * CFG["max_speed"]
+                tgt = spd * CFG["max_speed"] * min(1.0, CFG["max_side_speed"] / max(side, 1e-6))
+                txt = f"TARGET {tgt:.1f} m/s  {DIRS[round(math.degrees(ang) / 45) % 8]}\nrelative to {ref}"
+            else:
+                txt = f"STOP + HOLD POSITION\nrelative to {ref}"
+            plane = self.flight_mode == "PLANE"
+            if plane:
+                c, x, y = CFG["plane_control"], spd * math.sin(ang), spd * math.cos(ang)
+                y = y if c["joystick_up_is_nose_up"] else -y
+                bank, pit = c["max_bank"] * x, c["max_pitch"] * y
+                txt = ("WINGS LEVEL" if abs(bank) < 1 else f"BANK {'RIGHT' if bank > 0 else 'LEFT'} {abs(bank):.0f} deg") \
+                    + "\n" + ("CRUISE PITCH" if abs(pit) < 0.5 else f"NOSE {'UP' if pit > 0 else 'DOWN'} {abs(pit):.0f} deg")
+            auto = self.flight_mode == "AUTO"
+            if auto:
+                txt = "AUTOMATIC TRANSITION\njoystick not used"
+            if self.joy_label.text != txt:
+                self.joy_label.text = txt
+            k = self.keys | self.kb
+            alt = 0 if auto else ("U" in k) - ("D" in k)
+            txt = "ALT + THROTTLE: AUTO" if auto else \
+                ("THROTTLE: " if plane else "ALT: ") + ("UP" if alt > 0 else "DOWN" if alt < 0 else "HOLD")
+            if self.alt_label.text != txt:
+                self.alt_label.text = txt
+                self.alt_label.style = {"color": 0xFFC0C0C0 if not alt else 0xFF60FF60 if alt > 0 else 0xFF40B0FF}
+
+        def place_windows(self):
+            """Джойстик - слева внизу вьюпорта, пульт - справа вверху (не перекрываются).
+            Окно, которое пользователь передвинул сам, больше не трогаем."""
+            vp = ui.Workspace.get_window("Viewport")
+            if not vp or self.drag or self.btn_held or vp.width < JOY_W or vp.height < JOY_H:
+                return
+            x, y, w, h = rect = (vp.position_x, vp.position_y, vp.width, vp.height)
+            for name, win, pos in (("joy", self.joy_win, (x + 30, y + h - JOY_H - 30)),
+                                   ("panel", self.win, (x + max(w - PANEL_W - 30, 0), y + 60))):
+                if not win:
+                    continue
+                old_rect, old = self.placed.get(name, (None, None))
+                if rect == old_rect:
+                    continue
+                if old and max(abs(win.position_x - old[0]), abs(win.position_y - old[1])) > 2:
+                    continue
+                win.position_x, win.position_y = pos
+                self.placed[name] = (rect, pos)
+
+        def build_joystick(self):
+            flags = (ui.WINDOW_FLAGS_NO_DOCKING | ui.WINDOW_FLAGS_NO_SCROLLBAR | ui.WINDOW_FLAGS_NO_RESIZE
+                     | ui.WINDOW_FLAGS_NO_COLLAPSE)
+            self.joy_win = ui.Window("Drone Joystick", ui.DockPreference.DISABLED, width=JOY_W, height=JOY_H,
+                                     position_x=80, position_y=500, flags=flags)
+            # цвета в формате AABBGGRR: окно, круг и ручка полупрозрачные
+            self.joy_win.frame.set_style({"Window": {"background_color": 0x60202020}})
+            with self.joy_win.frame:
+                with ui.VStack(spacing=4):
+                    with ui.HStack(height=JOY):
+                        ui.Spacer()
+                        self.joy_area = ui.ZStack(width=JOY, height=JOY)
+                        with self.joy_area:
+                            ui.Circle(radius=JOY / 2 - 1, size_policy=ui.CircleSizePolicy.FIXED,
+                                      alignment=ui.Alignment.CENTER,
+                                      style={"background_color": 0x50FFFFFF, "border_color": 0xC0FFFFFF,
+                                             "border_width": 2})
+                            self.knob = ui.Placer(offset_x=ui.Pixel((JOY - KNOB) / 2),
+                                                  offset_y=ui.Pixel((JOY - KNOB) / 2))
+                            with self.knob:
+                                ui.Circle(width=KNOB, height=KNOB, radius=KNOB / 2 - 1,
+                                          size_policy=ui.CircleSizePolicy.FIXED, alignment=ui.Alignment.CENTER,
+                                          style={"background_color": 0xD0FFB040, "border_color": 0xFFFFFFFF,
+                                                 "border_width": 2})
+                            # прозрачная кнопка сверху ловит мышь, чтобы вместо ручки не двигалось окно
+                            hit = ui.InvisibleButton(width=JOY, height=JOY)
+                            hit.set_mouse_pressed_fn(lambda x, y, b, m: self.press_joy() if b == 0 else None)
+                            hit.set_mouse_released_fn(lambda x, y, b, m: self.release_joy() if b == 0 else None)
+                        ui.Spacer()
+                    self.joy_label = ui.Label("", height=34, alignment=ui.Alignment.CENTER)
+                    self.alt_label = ui.Label("ALT: HOLD", height=18, alignment=ui.Alignment.CENTER)
+
+        # ======================= ПУЛЬТ =======================
+        def build_ui(self):
+            flags = ui.WINDOW_FLAGS_NO_DOCKING | ui.WINDOW_FLAGS_NO_SCROLLBAR | ui.WINDOW_FLAGS_NO_RESIZE
+            self.win = ui.Window("Drone Control", ui.DockPreference.DISABLED, width=PANEL_W, height=PANEL_H,
+                                 position_x=80, position_y=120, flags=flags)
+
+            def hold_row(row):
+                with ui.HStack(spacing=5, height=40):
+                    for text, key in row:
+                        b = ui.Button(text)
+                        b.set_mouse_pressed_fn(lambda x, y, btn, mod, k=key: self.press(k) if btn == 0 else None)
+                        b.set_mouse_released_fn(
+                            lambda x, y, btn, mod, k=key: self.keys.discard(k) if btn == 0 else None)
+
+            def on_collapsed(collapsed):
+                if self.win:
+                    self.win.height = PANEL_H if collapsed else PANEL_H_OPEN
+
+            with self.win.frame:
+                with ui.VStack(spacing=5):
+                    self.lock_btn = ui.Button(TXT_LOCK, height=42, clicked_fn=self.toggle_lock)
+                    with ui.HStack(spacing=5, height=28):
+                        ui.Button("CAM LEFT", clicked_fn=lambda: self.rotate_cam(-45))
+                        ui.Button("BEHIND", clicked_fn=self.cam_behind)
+                        ui.Button("CAM RIGHT", clicked_fn=lambda: self.rotate_cam(45))
+                    hold_row((("YAW LEFT (Q)", "TL"), ("YAW RIGHT (E)", "TR")))
+                    with ui.HStack(spacing=5, height=30):        # STAGE 3
+                        for m in ("HOVER", "AUTO", "PLANE"):
+                            ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
+                    ui.Button("LAUNCH AT CRUISE SPEED (TEST)", height=30, clicked_fn=self.launch)
+                    self.label = ui.Label("", height=18)
+                    self.tel_labels = {"alt": ui.Label("", height=18), "att": ui.Label("", height=18)}
+                    for n in ("air", "thr", "surf"):
+                        self.tel_labels[n] = ui.Label("", height=18)
+                    ui.Label("Motor thrust (100% = max):", height=18)
+                    self.bars = {}
+                    for n, (_, spin) in CFG["motors"].items():
+                        with ui.HStack(height=16, spacing=6):
+                            ui.Label(f"{n} {spin}", width=52)
+                            with ui.ZStack():
+                                ui.Rectangle(style={"background_color": 0xFF202020})
+                                with ui.HStack():
+                                    bar = ui.Rectangle(width=ui.Percent(1), style={"background_color": 0xFFFFB040})
+                                    ui.Spacer()
+                            self.bars[n] = (bar, ui.Label("", width=96))
+                    self.backup = ui.CollapsableFrame("Backup buttons (hold to move)", collapsed=True, height=0)
+                    self.backup.set_collapsed_changed_fn(on_collapsed)
+                    with self.backup:
+                        with ui.VStack(spacing=5, height=0):
+                            hold_row((("UP", "U"), ("FORWARD", "F"), ("DOWN", "D")))
+                            hold_row((("LEFT", "L"), ("BACK", "B"), ("RIGHT", "R")))
+                            ui.Label("Altitude: PgUp / PgDn or arrows.  Yaw: Q / E", height=18)
+
+        def start(self):
+            ok = self.prepare()
+            if not ok:
+                self.info = "Drone is not ready - see Console"
+            self.phys_sub = get_physx_interface().subscribe_physics_on_step_events(self.on_step, True, 0)
+            self.stop_sub = carb.eventdispatcher.get_eventdispatcher().observe_event(
+                event_name=omni.timeline.GLOBAL_EVENT_STOP, on_event=self.on_stop, observer_name="drone_sim.stop")
+            self.build_ui()
+            self.build_joystick()
+            self.input_sub = carb.eventdispatcher.get_eventdispatcher().observe_event(
+                event_name=omni.kit.app.GLOBAL_EVENT_UPDATE, on_event=self.on_input, observer_name="drone_sim.input")
+            self.filter_sub = self.inp.subscribe_to_input_events(self.on_key_filter, order=0)
+            print("[DRONE] HOVER: joystick = speed (by tilting). Altitude: Page Up / Page Down or arrows (W / S too). Yaw: Q / E. "
+                  f"X11 key polling: {'ON' if self.x11.dpy else 'OFF'}")
+            print("[DRONE] Modes: HOVER / AUTO (take off, climb, go into plane flight) / PLANE. "
+                  "HOVER in plane flight = slow down on the lift motors.")
+            print("[DRONE] Ready." if ok else "[DRONE] NOT ready.")
+
+        def close(self):
+            self.phys_sub = self.stop_sub = self.cam_sub = self.input_sub = None
+            self.keys.clear()
+            self.kb.clear()
+            if self.filter_sub is not None:
+                self.inp.unsubscribe_to_input_events(self.filter_sub)
+                self.filter_sub = None
+            self.x11.close()
+            self.drag, self.joy = False, (0.0, 0.0)
+            if self.launch_n or self.tidy_n:
+                self.launch_n = self.tidy_n = 0
+                if omni.timeline.get_timeline_interface().is_stopped():
+                    self.end_launch()
+            self.alt_label = self.ctrl = None
+            self.bars, self.tel_labels = {}, {}
+            self.label = self.lock_btn = self.joy_label = self.knob = self.joy_area = self.backup = None
+            for w in (self.win, self.joy_win):
+                if w:
+                    w.destroy()
+            self.win = self.joy_win = None
+
+    cleanup()
+    builtins._drone_sim = DroneSim()
+    builtins._drone_sim.start()
+
+
+_drone_sim_main(globals(), _DRONE_SIM_CONFIG)

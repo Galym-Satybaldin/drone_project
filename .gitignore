@@ -1,0 +1,4 @@
+# Flight logs from every Play (STAGE 4). Many and large, keep them out of git.
+logs/flight_*.csv
+logs/flight_*.png
+logs/_test_stage4/
