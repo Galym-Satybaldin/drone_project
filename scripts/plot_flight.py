@@ -2,8 +2,8 @@
 """Makes PNG graphs from a flight log (STAGE 4). Isaac Sim is not needed.
 
 Usage (in a normal terminal):
-    python3 ~/drone_project/scripts/plot_flight.py              # the newest log
-    python3 ~/drone_project/scripts/plot_flight.py FILE.csv     # one log you choose
+    python3 scripts/plot_flight.py              # the newest log
+    python3 scripts/plot_flight.py FILE.csv     # one log you choose
 
 The PNG files go into the same folder as the CSV:
     flight_<date_time>_altitude.png, _speed.png, _attitude.png, _motors.png, _mode.png
@@ -11,6 +11,8 @@ The PNG files go into the same folder as the CSV:
 import csv
 import glob
 import os
+
+import paths   # project paths from project.cfg
 import sys
 
 import matplotlib
@@ -18,7 +20,7 @@ matplotlib.use("Agg")                # no window needed
 import matplotlib.pyplot as plt
 import numpy as np
 
-LOG_DIR = os.path.expanduser("~/drone_project/logs")
+LOG_DIR = paths.LOGS
 MODE_COLORS = {"HOVER": "#4C9BE8", "AUTO": "#F2A93B", "PLANE": "#5CB85C"}
 
 

@@ -1,7 +1,8 @@
 """Чтение сцены без запуска Isaac Sim (ничего не меняет)."""
 import sys
+import paths   # project paths from project.cfg
 from pxr import Usd, UsdPhysics, Sdf, UsdGeom
-path = sys.argv[1] if len(sys.argv) > 1 else "/home/aybergen/drone_city.usd"
+path = sys.argv[1] if len(sys.argv) > 1 else paths.SCENE
 L = Sdf.Layer.FindOrOpen(path)
 print("=== слой:", path, "defaultPrim:", L.defaultPrim, "subLayers:", list(L.subLayerPaths))
 def walk(spec, d=0):

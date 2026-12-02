@@ -1,16 +1,17 @@
 """Stage 4.3 test: the same scripted PLANE flight for the OLD and the NEW code.
 Usage (Isaac Sim python, no window):
-    ~/isaacsim62/bin/python3 test_plane_compare.py TAG DRONE_PY
-Writes into ~/drone_project/logs/plane_fix/:  TAG_plane_frames.csv (every physics frame), TAG_plane_result.txt
+    <ISAAC_SIM>/bin/python3 test_plane_compare.py TAG DRONE_PY
+Writes into logs/plane_fix/:  TAG_plane_frames.csv (every physics frame), TAG_plane_result.txt
 """
 import os, sys, shutil, math, builtins, csv
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 TAG, SRC = sys.argv[1], sys.argv[2]
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1600, "height": 900, "window_width": 1600, "window_height": 900},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-OUT = "/home/aybergen/drone_project/logs/plane_fix/"
-TMP = f"/home/aybergen/_plane_{TAG}_tmp.usd"
+OUT = paths.log("plane_fix") + "/"
+TMP = paths.tmp_scene(f"plane_{TAG}")
 os.makedirs(OUT, exist_ok=True)
 res = open(OUT + f"{TAG}_plane_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
@@ -18,12 +19,11 @@ try:
     import numpy as np, omni.kit.app, omni.timeline, omni.usd
     def up(n): [app.update() for _ in range(n)]
     up(60)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
     code = open(SRC).read()
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")
-    x = '"folder": "/home/aybergen/drone_project/logs",'
-    if x in code: code = code.replace(x, '"folder": "/tmp/_plane_rec",')
+    code = paths.redirect_flight_log(code, "/tmp/_plane_rec")
     exec(code, {}); up(60); c = builtins._drone_sim
     tl = omni.timeline.get_timeline_interface()
     say(f"== {TAG}: trim at cruise: alpha {math.degrees(c.trim['alpha']):+.2f} deg, elevator {math.degrees(c.trim['elevator']):+.2f} deg, "

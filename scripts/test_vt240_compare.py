@@ -1,19 +1,20 @@
 """Stage 4.4 test: VT240 numbers + propeller parking, for the OLD and the NEW code.
-Usage (Isaac Sim python, no window):  ~/isaacsim62/bin/python3 test_vt240_compare.py TAG DRONE_PY
-Writes into ~/drone_project/logs/vt240/:
+Usage (Isaac Sim python, no window):  <ISAAC_SIM>/bin/python3 test_vt240_compare.py TAG DRONE_PY
+Writes into logs/vt240/:
     TAG_polar.csv   (level flight at each speed: thrust, lift/drag, throttle, elevator)
     TAG_auto.csv    (AUTO take-off -> PLANE, every frame: airspeed, lift motors, blade angles)
     TAG_vmax.csv    (PLANE at full throttle)      TAG_props.png (picture of the stopped lift propellers)
     TAG_result.txt
 """
 import os, sys, shutil, math, builtins, csv, io, contextlib
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 TAG, SRC = sys.argv[1], sys.argv[2]
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1280, "height": 720},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-OUT = "/home/aybergen/drone_project/logs/vt240/"
-TMP = f"/home/aybergen/_vt_{TAG}_tmp.usd"
+OUT = paths.log("vt240") + "/"
+TMP = paths.tmp_scene(f"vt_{TAG}")
 os.makedirs(OUT, exist_ok=True)
 res = open(OUT + f"{TAG}_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
@@ -24,12 +25,11 @@ try:
     from pxr import Usd, UsdGeom
     def up(n): [app.update() for _ in range(n)]
     up(60)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
     code = open(SRC).read()
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")
-    x = '"folder": "/home/aybergen/drone_project/logs",'
-    if x in code: code = code.replace(x, '"folder": "/tmp/_vt_rec",')
+    code = paths.redirect_flight_log(code, "/tmp/_vt_rec")
     ns = {}; exec(code, ns); up(60); c = builtins._drone_sim; CFG = ns["_DRONE_SIM_CONFIG"]
     st = ctx.get_stage(); tl = omni.timeline.get_timeline_interface()
     W = c.params["m"] * 9.81

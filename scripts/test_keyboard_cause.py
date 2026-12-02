@@ -1,9 +1,10 @@
 """Почему клавиатура была ненадёжной: события carb.input против опроса состояния клавиш."""
 import os, asyncio, isaacsim
+import paths   # project paths from project.cfg
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True, "hide_ui": False, "window_width": 1600, "window_height": 900, "width": 1600, "height": 900},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-res = open("/home/aybergen/drone_project/logs/keyboard_cause.txt", "w")
+res = open(paths.log("keyboard_cause.txt"), "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
 try:
     import carb.input, omni.appwindow, omni.kit.app, omni.ui as ui

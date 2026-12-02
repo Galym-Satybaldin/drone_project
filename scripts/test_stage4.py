@@ -1,12 +1,13 @@
 """Stage 4 step 1 test: flight data logging. Full Isaac Sim UI without a window, on a copy of the scene.
 Logs go to a test folder, not to the real logs folder."""
 import os, shutil, math, asyncio, builtins, time, csv, glob, subprocess
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1600, "height": 900, "window_width": 1600, "window_height": 900},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-LOG = "/home/aybergen/drone_project/logs/"; TMP = "/home/aybergen/_stage4_test_tmp.usd"
-TDIR = "/home/aybergen/drone_project/logs/_test_stage4/"
+LOG = paths.LOGS + "/"; TMP = paths.tmp_scene("stage4_test")
+TDIR = paths.log("_test_stage4") + "/"
 res = open(LOG + "stage4_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
 bad = []
@@ -28,12 +29,11 @@ try:
             app.update()
         return f.result()
     shutil.rmtree(TDIR, ignore_errors=True)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
-    code = open("/home/aybergen/drone_project/scripts/drone.py").read(); ns = {}
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    code = open(paths.script("drone.py")).read(); ns = {}
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")
-    x = '"folder": "/home/aybergen/drone_project/logs",'
-    assert code.count(x) == 1; code = code.replace(x, f'"folder": "{TDIR[:-1]}",')
+    code = paths.redirect_flight_log(code, TDIR[:-1])
     exec(code, ns); up(60); c = builtins._drone_sim
     tl = omni.timeline.get_timeline_interface()
     def sec(t): up(int(t * 60))
@@ -100,7 +100,7 @@ try:
 
     say("== plot_flight.py in a normal terminal (system python3, no Isaac Sim)")
     env = {k: v for k, v in os.environ.items() if not k.startswith(("PYTHON", "LD_", "CARB", "EXP_", "ISAAC", "OMNI"))}
-    r = subprocess.run(["/usr/bin/python3", "/home/aybergen/drone_project/scripts/plot_flight.py", f[-1]], capture_output=True, text=True, env=env, timeout=120)
+    r = subprocess.run(["/usr/bin/python3", paths.script("plot_flight.py"), f[-1]], capture_output=True, text=True, env=env, timeout=120)
     say("  " + (r.stdout + r.stderr).strip().replace("\n", "\n  "))
     pngs = [f[-1][:-4] + f"_{n}.png" for n in ("altitude", "speed", "attitude", "motors", "mode")]
     ok("5 PNG graphs saved next to the CSV", r.returncode == 0 and all(os.path.getsize(q) > 20000 for q in pngs if os.path.exists(q)) and all(map(os.path.exists, pngs)))

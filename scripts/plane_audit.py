@@ -5,11 +5,11 @@ The flight code (drone.py) is NOT changed: the audit only gives stick / throttle
 Protections (stall protection, overspeed protection) are OFF unless a test says otherwise.
 
 Usage (normal terminal):
-    python3 ~/drone_project/scripts/plane_audit.py            # fly everything (4 Isaac Sim processes) + report
-    python3 ~/drone_project/scripts/plane_audit.py --report   # only rebuild the report from the saved data
-Internal:  ~/isaacsim62/bin/python3 plane_audit.py --part A|B|C|D [DRONE_PY]
+    python3 scripts/plane_audit.py            # fly everything (4 Isaac Sim processes) + report
+    python3 scripts/plane_audit.py --report   # only rebuild the report from the saved data
+Internal:  <ISAAC_SIM>/bin/python3 plane_audit.py --part A|B|C|D [DRONE_PY]
 
-Output: ~/drone_project/logs/plane_audit/report.md, test1_trim.png ... test9_surfaces.png,
+Output: logs/plane_audit/report.md, test1_trim.png ... test9_surfaces.png,
         data/frames_X.csv (every physics frame), data/facts_X.json
 """
 import csv
@@ -20,12 +20,14 @@ import subprocess
 import sys
 import time
 
+import paths   # project paths from project.cfg
+
 HOME = os.path.expanduser("~")
-OUT = os.path.join(HOME, "drone_project/logs/plane_audit")
+OUT = paths.log("plane_audit")
 DATA = os.path.join(OUT, "data")
-ISAAC_PY = os.path.join(HOME, "isaacsim62/bin/python3")
-DRONE_PY = os.path.join(HOME, "drone_project/scripts/drone.py")
-SCENE = os.path.join(HOME, "drone_city.usd")
+ISAAC_PY = paths.ISAAC_PY
+DRONE_PY = paths.script("drone.py")
+SCENE = paths.SCENE
 PARTS = {"A": ("t1_trim_and_surfaces",), "B": ("t3_climb_glide", "t4_stall", "t8_energy"),
          "C": ("t5_turns", "t6_doublets"), "D": ("t7_natural_modes",)}
 COLS = ("t", "x", "y", "z", "vx", "vy", "vz", "roll", "pitch", "yaw", "p", "q", "r", "airspeed", "alpha", "beta",
@@ -43,7 +45,7 @@ def run_part(part, src):
                                                                     "isaacsim.exp.full.kit"))
     os.makedirs(DATA, exist_ok=True)
     log = open(os.path.join(DATA, f"part_{part}.log"), "w")
-    tmp = os.path.join(HOME, f"_audit_{part}_tmp.usd")
+    tmp = paths.tmp_scene(f"audit_{part}")
     try:
         import builtins, contextlib, io, shutil
         import numpy as np
@@ -61,7 +63,7 @@ def run_part(part, src):
         x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
         assert code.count(x) == 1
         code = code.replace(x, "                self.dpy = None\n")
-        code = code.replace('"folder": "/home/aybergen/drone_project/logs",', '"folder": "/tmp/_audit_rec",')
+        code = paths.redirect_flight_log(code, "/tmp/_audit_rec")
         ns = {}
         exec(code, ns)
         up(30)

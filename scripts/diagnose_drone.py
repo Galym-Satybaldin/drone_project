@@ -1,7 +1,8 @@
 """Headless-диагностика: почему дрон не двигается. Исходные файлы НЕ меняет (работает с временными копиями).
-Запуск:  ~/isaacsim62/bin/python ~/drone_project/scripts/diagnose_drone.py
+Run:  <ISAAC_SIM>/bin/python scripts/diagnose_drone.py
 Каждый вариант: 1 с свободного падения, затем 1 с силы 200 Н вверх (вес ~118 Н)."""
 import os, shutil, sys, tempfile, traceback
+import paths   # project paths from project.cfg
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True})
 
@@ -9,17 +10,17 @@ import carb, numpy as np, omni.timeline, omni.usd
 from omni.physx import get_physx_interface, get_physx_simulation_interface
 from pxr import Gf, PhysicsSchemaTools, Sdf, Usd, UsdGeom, UsdPhysics, UsdUtils
 
-SCENE = "/home/aybergen/drone_city.usd"
-ASSET = os.environ.get("DRONE_ASSET", "/home/aybergen/Downloads/stl_drone_description/urdf/stl_drone/stl_drone.usda")
+SCENE = paths.SCENE
+ASSET = os.environ.get("DRONE_ASSET", paths.DRONE_MODEL)
 D, BASE, ROOTJ = "/World/stl_drone", "/World/stl_drone/Geometry/base_link", "/World/stl_drone/Physics/root_joint"
 Z0, F_UP = 30.0, 200.0
 tmp = tempfile.mkdtemp(prefix="drone_diag_")
-out = open("/home/aybergen/drone_project/logs/diagnose_result" + os.environ.get("TAG", "") + ".txt", "w")
+out = open(paths.log("diagnose_result") + os.environ.get("TAG", "") + ".txt", "w")
 def say(*a):
     s = " ".join(str(x) for x in a); out.write(s + "\n"); out.flush(); print("[DIAG]", s, flush=True)
 
 def run(name, variant, articulation=True, joint="keep"):
-    path = os.path.join(tmp, name.split()[0] + ".usd"); shutil.copy(SCENE, path)
+    path = paths.tmp_scene("diag_" + name.split()[0]); shutil.copy(SCENE, path)
     ctx = omni.usd.get_context(); ctx.open_stage(path)
     for _ in range(10): app.update()
     st = ctx.get_stage()

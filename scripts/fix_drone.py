@@ -1,11 +1,12 @@
 """1) Делает дрон свободно летающим: root_joint неактивен, вариант Physics=physx по умолчанию.
    2) Собирает НОВУЮ сцену drone_city_vtol.usd. drone_city.usd не меняется.
-Запуск: ~/drone_project/scripts/usdpy.sh ~/drone_project/scripts/fix_drone.py"""
+Run: scripts/usdpy.sh scripts/fix_drone.py"""
 import os, shutil, sys, time
+import paths   # project paths from project.cfg
 from pxr import Gf, Sdf, Usd, UsdGeom
-ASSET = "/home/aybergen/Downloads/stl_drone_description/urdf/stl_drone/stl_drone.usda"
-SRC, DST = "/home/aybergen/drone_city.usd", "/home/aybergen/drone_project/drone_city_vtol.usd"
-BK = "/home/aybergen/drone_project/backup"; ts = time.strftime("%Y%m%d_%H%M%S")
+ASSET = paths.DRONE_MODEL
+SRC, DST = paths.SCENE, paths.SCENE_VTOL
+BK = paths.BACKUP; ts = time.strftime("%Y%m%d_%H%M%S")
 if os.path.exists(DST): sys.exit(f"{DST} уже существует - не перезаписываю")
 for f in (ASSET, SRC): shutil.copy2(f, f"{BK}/{ts}_{os.path.basename(f)}")
 print("Резервные копии:", BK, ts)
@@ -20,7 +21,7 @@ shutil.copy2(SRC, DST)
 st = Usd.Stage.Open(DST); L = st.GetRootLayer()
 print("customLayerData.cameraSettings:", L.customLayerData.get("cameraSettings", {}).get("boundCamera"))
 st.GetPrimAtPath("/World/Drone").SetActive(False)          # старый дрон из кубов
-p = st.DefinePrim("/World/stl_drone", "Xform"); p.GetReferences().AddReference(ASSET)
+p = st.DefinePrim("/World/stl_drone", "Xform"); p.GetReferences().AddReference("./" + os.path.relpath(ASSET, os.path.dirname(DST)))
 x = UsdGeom.Xformable(p); x.ClearXformOpOrder(); x.AddTranslateOp().Set(Gf.Vec3d(0, 0, 0.30))
 # камера старого дрона выключена вместе с ним -> вид Perspective рядом с новым
 cld = L.customLayerData; cs = dict(cld.get("cameraSettings", {})); cs["boundCamera"] = "/OmniverseKit_Persp"

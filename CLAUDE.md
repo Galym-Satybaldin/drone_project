@@ -3,11 +3,11 @@
 ## Окружение
 - Ubuntu, NVIDIA RTX 5080, Isaac Sim Full 6.2.0.
   Путь установки неизвестен - найди: find ~ -maxdepth 4 -name "isaac-sim.sh" -o -maxdepth 4 -name "python.sh" | grep -i isaac
-- Сцена: /home/aybergen/drone_city.usd
+- Scene: assets/drone_city.usd (all paths: project.cfg, read by scripts/paths.py and scripts/config.sh)
   - город 1x1 км из кубов: /World/City/Ground (z=-0.5, scale 1000x1000x1) и /World/City/Building_N, у всех CollisionAPI
   - /World/PhysicsScene
 - Дрон: /World/stl_drone - референс на
-  /home/aybergen/Downloads/stl_drone_description/urdf/stl_drone/stl_drone.usda (импорт URDF из Fusion 360 через fusion2urdf).
+  ./stl_drone_description/urdf/stl_drone/stl_drone.usda, relative to the scene, i.e. assets/stl_drone_description/ (URDF import from Fusion 360 via fusion2urdf).
   - Квадроплан (VTOL): 4 подъёмных винта (prop_front_left/right, prop_rear_left/right), толкающий винт prop_pusher,
     элероны, руль высоты, руль направления (суставы есть в /stl_drone/Physics/...).
   - Корпус: /World/stl_drone/Geometry/base_link, суммарная масса ~12 кг.
@@ -30,10 +30,11 @@
 3. Позже: реалистичная тяга винтов, аэродинамика крыльев, возможно PX4 / Pegasus Simulator / Isaac Lab.
 
 ## Как работать
-- Все скрипты храни в ~/drone_project/scripts/.
+- Keep all scripts in scripts/. New features go into scripts/modules/ and into MODULES in scripts/autostart.py (see TEAM.md).
 - Для GUI пользователь запускает в Script Editor одной строкой:
-  exec(open("/home/aybergen/drone_project/scripts/ИМЯ.py").read())
+  exec(open("<project folder>/scripts/NAME.py").read())
 - Предпочитай standalone-скрипты (SimulationApp, headless) через python.sh из Isaac Sim, чтобы самому запускать и читать логи.
 - API Isaac Sim 6.2 проверяй по установленным исходникам (grep по папкам exts/ и extscache/), а не по памяти.
-- Перед правкой drone_city.usd делай резервную копию.
+- Make a backup copy before you change assets/drone_city.usd.
+- Never write /home/... paths in code: use scripts/paths.py (Python) or scripts/config.sh (bash).
 - The user is a beginner: explain in simple English, short, step by step. Never write in Russian.

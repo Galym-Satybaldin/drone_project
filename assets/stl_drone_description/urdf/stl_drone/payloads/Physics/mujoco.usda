@@ -1,0 +1,157 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "stl_drone"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    subLayers = [
+        @./physics.usda@
+    ]
+    upAxis = "Z"
+)
+
+over "stl_drone"
+{
+    over "Physics"
+    {
+        over "prop_front_left_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "prop_front_right_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "prop_rear_left_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "prop_rear_right_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "prop_pusher_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "aileron_left_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "aileron_right_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "rudder_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        over "elevator_joint" (
+            delete apiSchemas = ["PhysicsDriveAPI:angular", "PhysicsJointStateAPI:angular"]
+            prepend apiSchemas = ["MjcJointAPI"]
+        )
+        {
+        }
+
+        def MjcActuator "prop_front_left_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/prop_front_left_joint>
+        }
+
+        def MjcActuator "prop_front_right_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/prop_front_right_joint>
+        }
+
+        def MjcActuator "prop_rear_left_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/prop_rear_left_joint>
+        }
+
+        def MjcActuator "prop_rear_right_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/prop_rear_right_joint>
+        }
+
+        def MjcActuator "prop_pusher_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = inf
+            uniform double mjc:forceRange:min = -inf
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/prop_pusher_joint>
+        }
+
+        def MjcActuator "aileron_left_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = 2
+            uniform double mjc:forceRange:min = -2
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/aileron_left_joint>
+        }
+
+        def MjcActuator "aileron_right_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = 2
+            uniform double mjc:forceRange:min = -2
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/aileron_right_joint>
+        }
+
+        def MjcActuator "rudder_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = 2
+            uniform double mjc:forceRange:min = -2
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/rudder_joint>
+        }
+
+        def MjcActuator "elevator_joint_actuator"
+        {
+            uniform double mjc:forceRange:max = 2
+            uniform double mjc:forceRange:min = -2
+            custom rel mjc:target
+            append rel mjc:target = </stl_drone/Physics/elevator_joint>
+        }
+    }
+}
+

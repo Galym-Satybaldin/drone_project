@@ -1,0 +1,479 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+def Scope "Instances"
+{
+    def Xform "base_link" (
+        prepend references = @./geometries.usd@</Geometries/base_link>
+    )
+    {
+        over "base_link" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/base_link/VisualMaterials/light>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "light" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/light>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "prop_front_left" (
+        prepend references = @./geometries.usd@</Geometries/prop_front_left>
+    )
+    {
+        over "prop_front_left" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/prop_front_left/VisualMaterials/dark>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "dark" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/dark>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "prop_front_right" (
+        prepend references = @./geometries.usd@</Geometries/prop_front_right>
+    )
+    {
+        over "prop_front_right" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/prop_front_right/VisualMaterials/dark>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "dark" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/dark>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "prop_rear_left" (
+        prepend references = @./geometries.usd@</Geometries/prop_rear_left>
+    )
+    {
+        over "prop_rear_left" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/prop_rear_left/VisualMaterials/dark>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "dark" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/dark>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "prop_rear_right" (
+        prepend references = @./geometries.usd@</Geometries/prop_rear_right>
+    )
+    {
+        over "prop_rear_right" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/prop_rear_right/VisualMaterials/dark>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "dark" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/dark>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "prop_pusher" (
+        prepend references = @./geometries.usd@</Geometries/prop_pusher>
+    )
+    {
+        over "prop_pusher" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/prop_pusher/VisualMaterials/dark>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "dark" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/dark>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "aileron_left" (
+        prepend references = @./geometries.usd@</Geometries/aileron_left>
+    )
+    {
+        over "aileron_left" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/aileron_left/VisualMaterials/surface>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "surface" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/surface>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "aileron_left_1" (
+        prepend references = @./geometries.usd@</Geometries/aileron_left_1>
+    )
+    {
+        over "aileron_left_1" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "aileron_right" (
+        prepend references = @./geometries.usd@</Geometries/aileron_right>
+    )
+    {
+        over "aileron_right" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/aileron_right/VisualMaterials/surface>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "surface" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/surface>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "aileron_right_1" (
+        prepend references = @./geometries.usd@</Geometries/aileron_right_1>
+    )
+    {
+        over "aileron_right_1" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "rudder" (
+        prepend references = @./geometries.usd@</Geometries/rudder>
+    )
+    {
+        over "rudder" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/rudder/VisualMaterials/surface>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "surface" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/surface>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "rudder_1" (
+        prepend references = @./geometries.usd@</Geometries/rudder_1>
+    )
+    {
+        over "rudder_1" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "elevator" (
+        prepend references = @./geometries.usd@</Geometries/elevator>
+    )
+    {
+        over "elevator" (
+            apiSchemas = ["MaterialBindingAPI"]
+        )
+        {
+            custom rel material:binding
+            prepend rel material:binding = </Instances/elevator/VisualMaterials/surface>
+        }
+
+        def Scope "VisualMaterials"
+        {
+            def Material "surface" (
+                instanceable = true
+                prepend references = @./materials.usda@</Materials/surface>
+            )
+            {
+            }
+        }
+    }
+
+    def Xform "elevator_1" (
+        prepend references = @./geometries.usd@</Geometries/elevator_1>
+    )
+    {
+        over "elevator_1" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "fuselage" (
+        prepend references = @./geometries.usd@</Geometries/fuselage>
+    )
+    {
+        over "fuselage" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "tailboom" (
+        prepend references = @./geometries.usd@</Geometries/tailboom>
+    )
+    {
+        over "tailboom" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "fin_lower" (
+        prepend references = @./geometries.usd@</Geometries/fin_lower>
+    )
+    {
+        over "fin_lower" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "fin_upper" (
+        prepend references = @./geometries.usd@</Geometries/fin_upper>
+    )
+    {
+        over "fin_upper" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "stabilizer" (
+        prepend references = @./geometries.usd@</Geometries/stabilizer>
+    )
+    {
+        over "stabilizer" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "wing_left" (
+        prepend references = @./geometries.usd@</Geometries/wing_left>
+    )
+    {
+        over "wing_left" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "boom_front_left" (
+        prepend references = @./geometries.usd@</Geometries/boom_front_left>
+    )
+    {
+        over "boom_front_left" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "boom_rear_left" (
+        prepend references = @./geometries.usd@</Geometries/boom_rear_left>
+    )
+    {
+        over "boom_rear_left" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "wing_right" (
+        prepend references = @./geometries.usd@</Geometries/wing_right>
+    )
+    {
+        over "wing_right" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "boom_front_right" (
+        prepend references = @./geometries.usd@</Geometries/boom_front_right>
+    )
+    {
+        over "boom_front_right" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "boom_rear_right" (
+        prepend references = @./geometries.usd@</Geometries/boom_rear_right>
+    )
+    {
+        over "boom_rear_right" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "leg_left" (
+        prepend references = @./geometries.usd@</Geometries/leg_left>
+    )
+    {
+        over "leg_left" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "leg_right" (
+        prepend references = @./geometries.usd@</Geometries/leg_right>
+    )
+    {
+        over "leg_right" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+
+    def Xform "pusher_motor" (
+        prepend references = @./geometries.usd@</Geometries/pusher_motor>
+    )
+    {
+        over "pusher_motor" (
+            apiSchemas = ["PhysicsCollisionAPI", "NewtonCollisionAPI", "PhysicsMeshCollisionAPI", "NewtonMeshCollisionAPI"]
+        )
+        {
+            token physics:approximation = "convexHull"
+            token purpose = "guide"
+        }
+    }
+}
+

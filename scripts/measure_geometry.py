@@ -2,10 +2,11 @@
 Run:  scripts/usdpy.sh scripts/measure_geometry.py
 Axes of base_link: X = nose, Y = left, Z = up. Angles in degrees, lengths in metres."""
 import json
+import paths   # project paths from project.cfg
 import numpy as np
 from pxr import Gf, Usd, UsdGeom, UsdPhysics
 
-SCENE = "/home/aybergen/drone_city.usd"
+SCENE = paths.SCENE
 B = "/World/stl_drone/Geometry/base_link"
 st = Usd.Stage.Open(SCENE)
 xc = UsdGeom.XformCache()

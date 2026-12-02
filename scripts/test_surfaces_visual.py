@@ -1,18 +1,19 @@
 """Stage 4.3 test: do the ailerons, elevator and rudder MOVE ON SCREEN?
 Renders close-up pictures with the surfaces at 0, + and - (headless Isaac Sim, copy of the scene) and compares
 the pixels. Also reads the real link angles from the physics engine.
-Usage:  ~/isaacsim62/bin/python3 test_surfaces_visual.py [DRONE_PY] [OUT_PREFIX]
-Pictures: ~/drone_project/logs/plane_fix/<OUT_PREFIX>_surfaces.png
+Usage:  <ISAAC_SIM>/bin/python3 test_surfaces_visual.py [DRONE_PY] [OUT_PREFIX]
+Pictures: logs/plane_fix/<OUT_PREFIX>_surfaces.png
 """
 import os, sys, shutil, math, builtins
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
-SRC = sys.argv[1] if len(sys.argv) > 1 else "/home/aybergen/drone_project/scripts/drone.py"
+SRC = sys.argv[1] if len(sys.argv) > 1 else paths.script("drone.py")
 TAG = sys.argv[2] if len(sys.argv) > 2 else "after"
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1280, "height": 720},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-OUT = "/home/aybergen/drone_project/logs/plane_fix/"
-TMP = f"/home/aybergen/_surf_{TAG}_tmp.usd"
+OUT = paths.log("plane_fix") + "/"
+TMP = paths.tmp_scene(f"surf_{TAG}")
 os.makedirs(OUT, exist_ok=True)
 res = open(OUT + f"{TAG}_surfaces_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
@@ -27,16 +28,15 @@ try:
     from pxr import Gf, Usd, UsdGeom, Sdf
     def up(n): [app.update() for _ in range(n)]
     up(60)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
     code = open(SRC).read()
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")
-    x = '"folder": "/home/aybergen/drone_project/logs",'
-    if x in code: code = code.replace(x, '"folder": "/tmp/_surf_rec",')
+    code = paths.redirect_flight_log(code, "/tmp/_surf_rec")
     exec(code, {}); up(60); c = builtins._drone_sim
     MODE = os.environ.get("SURF_MODE", "HOVER")
     if os.environ.get("SURF_OPVIEW"):        # like autostart.py: the Operator View runs too
-        exec(open("/home/aybergen/drone_project/scripts/operator_view.py").read(), {}); up(60)
+        exec(open(paths.script("operator_view.py")).read(), {}); up(60)
     st = ctx.get_stage(); tl = omni.timeline.get_timeline_interface()
     BASE = "/World/stl_drone/Geometry/base_link"; BL = BASE + "/"
     MAXA = 20.0

@@ -1,11 +1,12 @@
 """Чинит drone_city.usd (с резервной копией): физика дрона, мусор от старых скриптов, асфальт.
 Запуск (Isaac Sim закрыт или сцена в нём не сохраняется): usdpy.sh fix_city.py"""
 import os, shutil, time
+import paths   # project paths from project.cfg
 from pxr import Gf, Sdf, Usd, UsdGeom, UsdShade
-S = "/home/aybergen/drone_city.usd"
-MDL = "./drone_project/assets/nvidia_asphalt/Asphalt.mdl"      # путь относительно сцены
+S = paths.SCENE
+MDL = "./nvidia_asphalt/Asphalt.mdl"                           # путь относительно сцены
 TILE, SIZE = 4.0, 1000.0                                       # м на один повтор текстуры, размер земли
-bk = f"/home/aybergen/drone_project/backup/{time.strftime('%Y%m%d_%H%M%S')}_drone_city.usd"
+bk = f"{paths.BACKUP}/{time.strftime('%Y%m%d_%H%M%S')}_drone_city.usd"
 shutil.copy2(S, bk); print("копия:", bk)
 L = Sdf.Layer.FindOrOpen(S)
 
@@ -53,4 +54,4 @@ for f in (mat.CreateSurfaceOutput, mat.CreateDisplacementOutput, mat.CreateVolum
 UsdShade.MaterialBindingAPI.Apply(m.GetPrim()).Bind(mat)
 L.Save()
 b = st.GetPrimAtPath("/World/stl_drone/Geometry/base_link"); print("схемы base_link:", list(b.GetAppliedSchemas()))
-print("масса корпуса:", b.GetAttribute("physics:mass").Get(), "| повторов асфальта:", k, "x", k, "| mdl:", os.path.exists("/home/aybergen/" + MDL))
+print("масса корпуса:", b.GetAttribute("physics:mass").Get(), "| повторов асфальта:", k, "x", k, "| mdl:", os.path.exists(os.path.join(os.path.dirname(S), MDL)))

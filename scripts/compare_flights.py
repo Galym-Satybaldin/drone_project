@@ -2,10 +2,10 @@
 """Stage 4.2: BEFORE / AFTER comparison of the hover controller. Isaac Sim is not needed.
 
 Usage (in a normal terminal):
-    python3 ~/drone_project/scripts/compare_flights.py                 # uses logs/hover_compare/
-    python3 ~/drone_project/scripts/compare_flights.py MY_FLIGHT.csv   # also adds your own flight logs to the table
+    python3 scripts/compare_flights.py                 # uses logs/hover_compare/
+    python3 scripts/compare_flights.py MY_FLIGHT.csv   # also adds your own flight logs to the table
 
-Inputs in ~/drone_project/logs/hover_compare/ (made by test_hover_compare.py):
+Inputs in logs/hover_compare/ (made by test_hover_compare.py):
     before_*.csv / after_*.csv : the same scripted flight with the old and the new controller
     before_manual.csv          : your own flight with the old controller (optional)
 Outputs in the same folder: compare_maneuver.png, compare_step.png, compare_summary.png, compare_auto.png,
@@ -14,6 +14,8 @@ Outputs in the same folder: compare_maneuver.png, compare_step.png, compare_summ
 import csv
 import math
 import os
+
+import paths   # project paths from project.cfg
 import sys
 
 import matplotlib
@@ -21,7 +23,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-DIR = os.path.expanduser("~/drone_project/logs/hover_compare")
+DIR = paths.log("hover_compare")
 COL = {"before": "#D9534F", "after": "#337AB7", "manual": "#999999"}
 
 

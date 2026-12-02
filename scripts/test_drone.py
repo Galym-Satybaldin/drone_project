@@ -1,13 +1,14 @@
 """Headless-проверка drone.py на копии сцены: полёт, суставы, камера, снимки. Файлы проекта не меняет."""
 import os, builtins, math
+import paths   # project paths from project.cfg
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True, "width": 1280, "height": 720})
 import numpy as np, omni.timeline, omni.usd, omni.ui as ui
 from pxr import Gf, Usd, UsdGeom
-LOG = "/home/aybergen/drone_project/logs/"; TAG = os.environ.get("TAG", "")
+LOG = paths.LOGS + "/"; TAG = os.environ.get("TAG", "")
 res = open(LOG + f"drone_result{TAG}.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
-SRC = os.environ.get("SCENE", "/home/aybergen/drone_city.usd"); TMP = "/home/aybergen/_drone_test_tmp.usd"   # рядом: относительные пути
+SRC = paths.SCENE; TMP = paths.tmp_scene("drone_test")   # рядом: относительные пути
 try:
     import shutil; shutil.copy(SRC, TMP)
     from omni.kit.viewport.utility import get_active_viewport, capture_viewport_to_file
@@ -28,12 +29,12 @@ try:
         return np.array(M.ExtractTranslation()), np.array(M.TransformDir(Gf.Vec3d(0, 0, -1)))
     BASE = "/World/stl_drone/Geometry/base_link"
     if os.environ.get("OLD"):
-        ns = {}; exec(open("/home/aybergen/drone_project/scripts/gta_cam.py").read(), ns); ns["toggle"]()
+        ns = {}; exec(open(paths.script("gta_cam.py")).read(), ns); ns["toggle"]()
         for _ in range(20): app.update()
         d = np.array(UsdGeom.Xformable(st.GetPrimAtPath(BASE)).ComputeLocalToWorldTransform(0).ExtractTranslation()); e, _ = cam()
         say("СТАРАЯ камера: дрон", np.round(d, 2), "камера", np.round(e, 2), "расстояние по горизонтали %.1f м" % np.hypot(*(d - e)[:2])); shot("old")
     else:
-        code = open("/home/aybergen/drone_project/scripts/drone.py").read(); ns = {}
+        code = open(paths.script("drone.py")).read(); ns = {}
         ns["stale"] = {"win": ui.Window("Drone camera", width=100, height=100)}   # имитация старого окна
         exec(code, ns); first = builtins._drone_sim; exec(code, ns); c = builtins._drone_sim
         say("повторный запуск: старый закрыт:", first.phys_sub is None and first.win is None, "| старое окно удалено:", ns["stale"]["win"] is None,

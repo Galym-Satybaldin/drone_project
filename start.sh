@@ -1,9 +1,17 @@
 #!/bin/bash
-# Opens Drone Sim: Isaac Sim 6.2 + the city scene + the drone controls.
+# Opens Drone Sim: Isaac Sim 6.2 + the city scene + the drone controls (+ the modules in scripts/autostart.py).
 # If it is already open, asks first, then closes it and opens it again.
-APP="/home/aybergen/isaacsim62/bin/isaacsim"
-AUTO="/home/aybergen/drone_project/scripts/autostart.py"
-PAT="^/home/aybergen/isaacsim62/bin/python3[.0-9]* $APP --exec $AUTO\$"
+# Paths come from project.cfg (your own values: project.local.cfg).
+source "$(dirname "$(readlink -f "$0")")/scripts/config.sh"
+APP="$ISAAC_SIM/bin/isaacsim"
+AUTO="$PROJECT_ROOT/scripts/autostart.py"
+PAT="^$ISAAC_SIM/bin/python3[.0-9]* $APP --exec $AUTO\$"
+
+if [ ! -x "$APP" ]; then
+    msg="Isaac Sim not found: $APP\n\nSet ISAAC_SIM in project.local.cfg (copy project.cfg)."
+    zenity --error --title="Drone Sim" --text="$msg" 2>/dev/null || echo -e "$msg"
+    exit 1
+fi
 
 if pgrep -f "$PAT" > /dev/null; then
     zenity --question --title="Drone Sim" --width=380 --ok-label="Restart" --cancel-label="Cancel" \

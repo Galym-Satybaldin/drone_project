@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Stage 4.4: BEFORE / AFTER graphs against the CUAV Raefly VT240 Pro specs. Isaac Sim is not needed.
 
-Usage (normal terminal):  python3 ~/drone_project/scripts/compare_vt240.py
-Inputs  ~/drone_project/logs/vt240/ (made by test_vt240_compare.py)
+Usage (normal terminal):  python3 scripts/compare_vt240.py
+Inputs  logs/vt240/ (made by test_vt240_compare.py)
 Outputs in the same folder: compare_vt240_polar.png, compare_vt240_auto.png, compare_vt240_props.png,
         compare_vt240_summary.md
 """
 import csv
 import os
+
+import paths   # project paths from project.cfg
 import re
 
 import matplotlib
@@ -15,7 +17,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-DIR = os.path.expanduser("~/drone_project/logs/vt240")
+DIR = paths.log("vt240")
 COL = {"before": "#D9534F", "after": "#337AB7"}
 p = lambda n: os.path.join(DIR, n)
 SPEC = dict(stall=14.5 * (14.5 / 13.0) ** 0.5, cruise=18.0, vmax=30.0)   # stall 14.5 m/s at 13 kg -> at 14.5 kg

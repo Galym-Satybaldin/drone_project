@@ -1,13 +1,14 @@
 """Ставит центр масс ВСЕГО дрона (м, система base_link: X вперёд, Y влево, Z вверх).
 Запускать ПОСЛЕ set_mass.py:  usdpy.sh set_com.py X Y Z"""
-import re, shutil, sys, time
+import os, re, shutil, sys, time
+import paths   # project paths from project.cfg
 import numpy as np
 from pxr import Gf, Usd, UsdGeom, UsdPhysics
 T = np.array([float(v) for v in sys.argv[1:4]])
-R = "/home/aybergen/Downloads/stl_drone_description/"
+R = paths.DRONE_DESCRIPTION + "/"
 ASSET, URDF, BUILD = R+"urdf/stl_drone/stl_drone.usda", R+"urdf/stl_drone.urdf", R+"scripts/build_urdf.py"
 ts = time.strftime("%Y%m%d_%H%M%S")
-for f in (ASSET, URDF, BUILD): shutil.copy2(f, f"/home/aybergen/drone_project/backup/{ts}_{f.split('/')[-1]}")
+for f in (ASSET, URDF, BUILD): shutil.copy2(f, f"{paths.BACKUP}/{ts}_{f.split('/')[-1]}")
 st = Usd.Stage.Open(ASSET); B = st.GetPrimAtPath("/stl_drone/Geometry/base_link")
 inv = UsdGeom.Xformable(B).ComputeLocalToWorldTransform(0).GetInverse()
 mo, so = 0.0, np.zeros(3)

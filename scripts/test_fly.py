@@ -1,15 +1,16 @@
 """Headless-проверка fly.py: запускает ТОТ ЖЕ скрипт и нажимает те же команды. Сцену не сохраняет."""
 import os, sys, builtins, shutil, tempfile
+import paths   # project paths from project.cfg
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True})
 import numpy as np, omni.timeline, omni.usd
 from pxr import Usd, UsdPhysics
-res = open("/home/aybergen/drone_project/logs/fly_result%s.txt" % os.environ.get("TAG", ""), "w")
+res = open(paths.log("fly_result%s.txt") % os.environ.get("TAG", ""), "w")
 def say(*a):
     s = " ".join(map(str, a)); res.write(s + "\n"); res.flush()
 try:
     import omni.kit.app
-    tmp = tempfile.mkdtemp(); path = tmp + "/t.usd"; shutil.copy("/home/aybergen/drone_project/drone_city_vtol.usd", path)
+    tmp = tempfile.mkdtemp(); path = paths.tmp_scene("fly"); shutil.copy(paths.SCENE_VTOL, path)
     ctx = omni.usd.get_context(); ctx.open_stage(path)
     for _ in range(20): app.update()
     st = ctx.get_stage()
@@ -17,7 +18,7 @@ try:
         st.GetPrimAtPath("/World/stl_drone/Physics/root_joint").SetActive(True)
         st.GetPrimAtPath("/World/stl_drone/Geometry/base_link").RemoveAPI(UsdPhysics.ArticulationRootAPI)
         for _ in range(5): app.update()
-    code = open("/home/aybergen/drone_project/scripts/fly.py").read()
+    code = open(paths.script("fly.py")).read()
     exec(code); exec(code)         # второй раз - проверка повторного запуска
     c = builtins._vtol; say("окно пульта:", c.win is not None and c.win.visible, "| параметры:", c.params is not None)
     tl = omni.timeline.get_timeline_interface()

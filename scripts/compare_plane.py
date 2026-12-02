@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Stage 4.3: BEFORE / AFTER graphs for plane mode. Isaac Sim is not needed.
 
-Usage (normal terminal):  python3 ~/drone_project/scripts/compare_plane.py
-Inputs  ~/drone_project/logs/plane_fix/: before_plane_frames.csv, after_plane_frames.csv (test_plane_compare.py),
+Usage (normal terminal):  python3 scripts/compare_plane.py
+Inputs  logs/plane_fix/: before_plane_frames.csv, after_plane_frames.csv (test_plane_compare.py),
         before_manual.csv (your own flight log, optional)
 Outputs in the same folder: compare_plane_flight.png, compare_pusher.png, compare_plane_summary.png, compare_plane_summary.md
 """
@@ -10,12 +10,14 @@ import csv
 import math
 import os
 
+import paths   # project paths from project.cfg
+
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-DIR = os.path.expanduser("~/drone_project/logs/plane_fix")
+DIR = paths.log("plane_fix")
 COL = {"before": "#D9534F", "after": "#337AB7"}
 p = lambda n: os.path.join(DIR, n)
 

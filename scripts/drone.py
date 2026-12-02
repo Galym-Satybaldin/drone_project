@@ -1,7 +1,8 @@
 # Drone Sim: VTOL quadplane physics + camera + controls (Isaac Sim 6.2).
 # Loaded by autostart.py. To run it by hand in Script Editor:
-#   exec(open("/home/aybergen/drone_project/scripts/drone.py").read())
+#   exec(open("<project folder>/scripts/drone.py").read())
 import builtins
+import os
 
 # =====================================================================================
 #  CONFIG - all physical values are here. Change them to match your real design.
@@ -175,7 +176,8 @@ _DRONE_SIM_CONFIG = {
     "flight_log": {
         "enabled": True,
         "rate_hz": 20.0,           # rows per second of simulation time
-        "folder": "/home/aybergen/drone_project/logs",
+        # <project folder>/logs. DRONE_PROJECT_ROOT is set by start.sh (scripts/config.sh) and scripts/paths.py
+        "folder": os.path.join(os.environ.get("DRONE_PROJECT_ROOT", os.path.expanduser("~/drone_project")), "logs"),
     },
 }
 

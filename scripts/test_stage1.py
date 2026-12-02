@@ -1,10 +1,11 @@
 """Stage 1 test: real hover physics. Full Isaac Sim UI without a window, on a copy of the scene."""
 import os, shutil, math, asyncio, builtins
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1600, "height": 900, "window_width": 1600, "window_height": 900},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-LOG = "/home/aybergen/drone_project/logs/"; TMP = "/home/aybergen/_stage1_test_tmp.usd"
+LOG = paths.LOGS + "/"; TMP = paths.tmp_scene("stage1_test")
 res = open(LOG + "stage1_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
 bad = []
@@ -28,8 +29,8 @@ try:
         return f.result()
     def key(k, d): run(emulate_keyboard(KE.KEY_PRESS if d else KE.KEY_RELEASE, k, 0)); up(3)
     def mouse(t, p=None): run(emulate_mouse(t, p) if p is not None else emulate_mouse(t)); up(3)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
-    code = open("/home/aybergen/drone_project/scripts/drone.py").read(); ns = {}
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    code = open(paths.script("drone.py")).read(); ns = {}
     # The test must never read the user's real keyboard (they may be flying in their own Isaac Sim window)
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")

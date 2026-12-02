@@ -1,0 +1,169 @@
+#usda 1.0
+(
+    customLayerData = {
+        string creator = "URDF USD Converter v0.3.2"
+    }
+    defaultPrim = "stl_drone"
+    endTimeCode = 1000000
+    kilogramsPerUnit = 1
+    metersPerUnit = 1
+    startTimeCode = 0
+    upAxis = "Z"
+)
+
+over "stl_drone" (
+    prepend apiSchemas = ["IsaacRobotAPI"]
+)
+{
+    prepend rel isaac:physics:robotJoints = [
+        </stl_drone/Physics/root_joint>,
+        </stl_drone/Physics/prop_front_left_joint>,
+        </stl_drone/Physics/prop_front_right_joint>,
+        </stl_drone/Physics/prop_rear_left_joint>,
+        </stl_drone/Physics/prop_rear_right_joint>,
+        </stl_drone/Physics/prop_pusher_joint>,
+        </stl_drone/Physics/aileron_left_joint>,
+        </stl_drone/Physics/aileron_right_joint>,
+        </stl_drone/Physics/rudder_joint>,
+        </stl_drone/Physics/elevator_joint>,
+    ]
+    prepend rel isaac:physics:robotLinks = [
+        </stl_drone/Geometry/base_link>,
+        </stl_drone/Geometry/base_link/prop_front_left>,
+        </stl_drone/Geometry/base_link/prop_front_right>,
+        </stl_drone/Geometry/base_link/prop_rear_left>,
+        </stl_drone/Geometry/base_link/prop_rear_right>,
+        </stl_drone/Geometry/base_link/prop_pusher>,
+        </stl_drone/Geometry/base_link/aileron_left>,
+        </stl_drone/Geometry/base_link/aileron_right>,
+        </stl_drone/Geometry/base_link/rudder>,
+        </stl_drone/Geometry/base_link/elevator>,
+    ]
+    token isaac:robotType = "Default"
+
+    over "Geometry"
+    {
+        over "base_link" (
+            prepend apiSchemas = ["IsaacLinkAPI"]
+        )
+        {
+            over "prop_front_left" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "prop_front_right" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "prop_rear_left" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "prop_rear_right" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "prop_pusher" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "aileron_left" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "aileron_right" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "rudder" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+
+            over "elevator" (
+                prepend apiSchemas = ["IsaacLinkAPI"]
+            )
+            {
+            }
+        }
+    }
+
+    over "Physics"
+    {
+        over "root_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "prop_front_left_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "prop_front_right_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "prop_rear_left_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "prop_rear_right_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "prop_pusher_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "aileron_left_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "aileron_right_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "rudder_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+
+        over "elevator_joint" (
+            prepend apiSchemas = ["IsaacJointAPI"]
+        )
+        {
+        }
+    }
+}
+

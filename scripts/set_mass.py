@@ -1,12 +1,13 @@
 """Задаёт ОБЩУЮ массу дрона (кг). Меняется масса корпуса, его инерция масштабируется пропорционально.
-Центр масс не меняет. Запуск: ~/drone_project/scripts/usdpy.sh ~/drone_project/scripts/set_mass.py 14.5"""
-import re, shutil, sys, time
+Центр масс не меняет. Run: scripts/usdpy.sh scripts/set_mass.py 14.5"""
+import os, re, shutil, sys, time
+import paths   # project paths from project.cfg
 from pxr import Sdf, Usd, UsdPhysics
 TOTAL = float(sys.argv[1])
-R = "/home/aybergen/Downloads/stl_drone_description/"
+R = paths.DRONE_DESCRIPTION + "/"
 ASSET, PHYS, URDF = R+"urdf/stl_drone/stl_drone.usda", R+"urdf/stl_drone/payloads/Physics/physics.usda", R+"urdf/stl_drone.urdf"
 ts = time.strftime("%Y%m%d_%H%M%S")
-for f in (ASSET, URDF): shutil.copy2(f, f"/home/aybergen/drone_project/backup/{ts}_{f.split('/')[-1]}")
+for f in (ASSET, URDF): shutil.copy2(f, f"{paths.BACKUP}/{ts}_{f.split('/')[-1]}")
 B = "/stl_drone/Geometry/base_link"
 src = Sdf.Layer.FindOrOpen(PHYS)                       # исходные значения импорта
 g = lambda n: src.GetAttributeAtPath(f"{B}.{n}").default

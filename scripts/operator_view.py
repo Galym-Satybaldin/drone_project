@@ -2,9 +2,10 @@
 # and an operator window: pan/zoom picture, crosshair, lidar distance under the crosshair.
 # Separate module: does NOT touch flight (drone.py). Loaded by autostart.py after drone.py.
 # To run it by hand in Script Editor:
-#   exec(open("/home/aybergen/drone_project/scripts/operator_view.py").read())
+#   exec(open("<project folder>/scripts/operator_view.py").read())
 # All maths is in sensor_core.py (pure numpy, will be reused on the Jetson).
 import builtins
+import os
 
 # =====================================================================================
 #  CONFIG. Units: m, degrees. Body axes of base_link: X = nose, Y = left, Z = up.
@@ -42,7 +43,7 @@ _OPERATOR_VIEW_CONFIG = {
         "pano_width": 448,                 # small 360 panorama under the picture
     },
     "aim": {"cone_deg": None},             # None = 1.5 x lidar resolution
-    "save_dir": "/home/aybergen/drone_project/sensor_data",
+    "save_dir": os.path.join(os.environ.get("DRONE_PROJECT_ROOT", os.path.expanduser("~/drone_project")), "sensor_data"),
 }
 
 
@@ -66,9 +67,7 @@ def _operator_view_main(CFG):
     from omni.physx import get_physx_interface
     from pxr import Gf, Sdf, Usd, UsdGeom
 
-    SCRIPTS = "/home/aybergen/drone_project/scripts"
-    if not os.path.isdir(SCRIPTS):
-        SCRIPTS = os.path.expanduser("~/drone_project/scripts")
+    SCRIPTS = os.path.join(os.environ.get("DRONE_PROJECT_ROOT", os.path.expanduser("~/drone_project")), "scripts")
     if SCRIPTS not in sys.path:
         sys.path.insert(0, SCRIPTS)
     import sensor_core as sc

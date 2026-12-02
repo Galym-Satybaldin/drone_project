@@ -1,11 +1,12 @@
 """Проверка джойстика, клавиатуры и пульта настоящими (имитированными) событиями мыши и клавиш.
 Полный интерфейс Isaac Sim без окна, работает с копией сцены."""
 import os, sys, shutil, math, asyncio, builtins
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 EXP = os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit")
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1600, "height": 900, "window_width": 1600, "window_height": 900}, experience=EXP)
-LOG = "/home/aybergen/drone_project/logs/"; TMP = "/home/aybergen/_ctl_test_tmp.usd"
+LOG = paths.LOGS + "/"; TMP = paths.tmp_scene("ctl_test")
 res = open(LOG + "controls_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
 bad = []
@@ -28,8 +29,8 @@ try:
     def up(n): [app.update() for _ in range(n)]
     def key(k, down, mod=0): run(emulate_keyboard(KE.KEY_PRESS if down else KE.KEY_RELEASE, k, mod)); up(4)
     def mouse(t, p=None): run(emulate_mouse(t, p) if p is not None else emulate_mouse(t)); up(3)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
-    code = open("/home/aybergen/drone_project/scripts/drone.py").read(); ns = {}
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    code = open(paths.script("drone.py")).read(); ns = {}
     exec(code, ns); up(20); old = builtins._drone_sim; exec(code, ns); up(60); c = builtins._drone_sim; st = ctx.get_stage()
     say("is_focused():", c.appwin.is_focused(), "| dpi:", ui.Workspace.get_dpi_scale(), "| окно", ui.Workspace.get_main_window_width(), ui.Workspace.get_main_window_height())
     ok("повторный запуск очищает старое", old.input_sub is None and old.filter_sub is None and old.x11.dpy is None and old.phys_sub is None and old.win is None and old.joy_win is None)

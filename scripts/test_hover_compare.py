@@ -1,20 +1,21 @@
 """Stage 4.2 test: the same scripted hover flight for the OLD and the NEW hover controller.
 Usage (Isaac Sim python, no window):
-    ~/isaacsim62/bin/python3 test_hover_compare.py TAG DRONE_PY
-TAG = before or after. Writes into ~/drone_project/logs/hover_compare/:
+    <ISAAC_SIM>/bin/python3 test_hover_compare.py TAG DRONE_PY
+TAG = before or after. Writes into logs/hover_compare/:
     TAG_maneuver.csv  (flight log, 20 Hz)    TAG_frames.csv (every physics frame: speed, attitude, command)
     TAG_step.csv      (attitude step test)   TAG_auto.csv   (AUTO to PLANE and back to HOVER)
     TAG_result.txt
 """
 import os, sys, shutil, math, builtins, glob, csv
+import paths   # project paths from project.cfg
 import isaacsim
 from isaacsim import SimulationApp
 TAG, SRC = sys.argv[1], sys.argv[2]
 app = SimulationApp({"headless": True, "hide_ui": False, "width": 1600, "height": 900, "window_width": 1600, "window_height": 900},
                     experience=os.path.join(os.path.dirname(isaacsim.__file__), "apps", "isaacsim.exp.full.kit"))
-OUT = "/home/aybergen/drone_project/logs/hover_compare/"
+OUT = paths.log("hover_compare") + "/"
 REC = OUT + f"_rec_{TAG}/"
-TMP = f"/home/aybergen/_hover_{TAG}_tmp.usd"
+TMP = paths.tmp_scene(f"hover_{TAG}")
 os.makedirs(OUT, exist_ok=True)
 res = open(OUT + f"{TAG}_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush()
@@ -23,12 +24,11 @@ try:
     def up(n): [app.update() for _ in range(n)]
     up(60)
     shutil.rmtree(REC, ignore_errors=True)
-    shutil.copy("/home/aybergen/drone_city.usd", TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
+    shutil.copy(paths.SCENE, TMP); ctx = omni.usd.get_context(); ctx.open_stage(TMP); up(150)
     code = open(SRC).read(); ns = {}
     x = "                self.dpy = x.XOpenDisplay(name.encode() if name else None)\n"
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")      # never read the real keyboard
-    x = '"folder": "/home/aybergen/drone_project/logs",'
-    assert code.count(x) == 1; code = code.replace(x, f'"folder": "{REC[:-1]}",')
+    code = paths.redirect_flight_log(code, REC[:-1])
     exec(code, ns); up(60); c = builtins._drone_sim
     G = 9.81
     tl = omni.timeline.get_timeline_interface()

@@ -1,14 +1,15 @@
 """Подвешивает дрон за петельки (шарнир с осью Y, без управления) и измеряет тангаж. Файлы не меняет."""
 import os, sys, shutil, tempfile
+import paths   # project paths from project.cfg
 from isaacsim import SimulationApp
 app = SimulationApp({"headless": True})
 import numpy as np, omni.timeline, omni.usd
 from omni.physx import get_physx_interface
 from pxr import Gf, PhysxSchema, UsdGeom, UsdPhysics
-res = open("/home/aybergen/drone_project/logs/balance%s.txt" % os.environ.get("TAG", ""), "w")
+res = open(paths.log("balance%s.txt") % os.environ.get("TAG", ""), "w")
 try:
     P = (-0.0383, 0.0, 0.094); H = 10.0; B = "/World/stl_drone/Geometry/base_link"
-    tmp = tempfile.mkdtemp(); f = tmp + "/b.usd"; shutil.copy("/home/aybergen/drone_project/drone_city_vtol.usd", f)
+    tmp = tempfile.mkdtemp(); f = paths.tmp_scene("balance"); shutil.copy(paths.SCENE_VTOL, f)
     c = omni.usd.get_context(); c.open_stage(f)
     for _ in range(20): app.update()
     st = c.get_stage()

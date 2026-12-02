@@ -1,5 +1,5 @@
 # Управление VTOL-дроном + пульт omni.ui (Isaac Sim 6.2)
-# Script Editor:  exec(open("/home/aybergen/drone_project/scripts/fly.py").read())
+# Script Editor:  exec(open("<project folder>/scripts/fly.py").read())
 # Затем нажми Play. Повторный запуск безопасен: старый пульт и подписка удаляются.
 import builtins
 
@@ -59,7 +59,7 @@ def _vtol_main():
             st = omni.usd.get_context().get_stage()
             base = st.GetPrimAtPath(BASE) if st else None
             if not base:
-                print(f"[VTOL] В сцене нет {BASE}. Открой /home/aybergen/drone_project/drone_city_vtol.usd")
+                print(f"[VTOL] В сцене нет {BASE}. Открой assets/drone_city_vtol.usd")
                 return False
             playing = not omni.timeline.get_timeline_interface().is_stopped()
             todo = []
