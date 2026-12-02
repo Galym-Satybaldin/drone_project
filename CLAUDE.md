@@ -1,0 +1,39 @@
+# Проект: симуляция VTOL-дрона в Isaac Sim 6.2.0 (диссертация)
+
+## Окружение
+- Ubuntu, NVIDIA RTX 5080, Isaac Sim Full 6.2.0.
+  Путь установки неизвестен - найди: find ~ -maxdepth 4 -name "isaac-sim.sh" -o -maxdepth 4 -name "python.sh" | grep -i isaac
+- Сцена: /home/aybergen/drone_city.usd
+  - город 1x1 км из кубов: /World/City/Ground (z=-0.5, scale 1000x1000x1) и /World/City/Building_N, у всех CollisionAPI
+  - /World/PhysicsScene
+- Дрон: /World/stl_drone - референс на
+  /home/aybergen/Downloads/stl_drone_description/urdf/stl_drone/stl_drone.usda (импорт URDF из Fusion 360 через fusion2urdf).
+  - Квадроплан (VTOL): 4 подъёмных винта (prop_front_left/right, prop_rear_left/right), толкающий винт prop_pusher,
+    элероны, руль высоты, руль направления (суставы есть в /stl_drone/Physics/...).
+  - Корпус: /World/stl_drone/Geometry/base_link, суммарная масса ~12 кг.
+  - У референса есть variant set "Physics": mujoco / none / physx.
+
+## Что уже выяснили (важно)
+- physx.get_rigidbody_transformation() даёт ret_val False для звеньев артикуляции.
+- omni.physics.tensors.create_simulation_view("numpy") падает: "Failed to create simulation view with backend 'physx'"
+  (и в physics step callback, и в app update, omni.physx.tensors включён).
+- ArticulationRootAPI убран через RemoveAPI в drone_city.usd. После этого корпус читается, НО позиция застыла (z=2.00):
+  дрон не падает от гравитации и не реагирует на apply_force_at_pos. Причина НЕ найдена.
+  Подозрения: physics:simulationOwner на несуществующую сцену из файла дрона; крепление к статичному телу;
+  выбранный variant Physics; что-то в референсе/payload.
+- Script Editor: вкладки делят одно пространство имён; старые подписки надо явно отписывать (храним в builtins).
+- Клавиатура через carb.input срабатывала ненадёжно; пульт omni.ui с кнопками работает.
+
+## Цели
+1. Чтобы дрон реально двигался по физике: зависание на 4 винтах, потом полёт вперёд толкающим винтом.
+2. Камера, которая следует за дроном.
+3. Позже: реалистичная тяга винтов, аэродинамика крыльев, возможно PX4 / Pegasus Simulator / Isaac Lab.
+
+## Как работать
+- Все скрипты храни в ~/drone_project/scripts/.
+- Для GUI пользователь запускает в Script Editor одной строкой:
+  exec(open("/home/aybergen/drone_project/scripts/ИМЯ.py").read())
+- Предпочитай standalone-скрипты (SimulationApp, headless) через python.sh из Isaac Sim, чтобы самому запускать и читать логи.
+- API Isaac Sim 6.2 проверяй по установленным исходникам (grep по папкам exts/ и extscache/), а не по памяти.
+- Перед правкой drone_city.usd делай резервную копию.
+- The user is a beginner: explain in simple English, short, step by step. Never write in Russian.

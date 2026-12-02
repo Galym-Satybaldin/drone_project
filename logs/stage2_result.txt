@@ -1,0 +1,82 @@
+== geometry used
+  wing strips 24 area 0.662 | tail 0.1227 | fins [0.0317 0.0221]
+OK   areas match the measured values
+== physics checks without flying (controller not used)
+  trim: alpha 2.34 elevator -8.27 thrust 18.4 throttle 0.76 margin 5.5% | stall 16.5 m/s at 10.5 deg, CLmax 1.29
+OK   at cruise the wing + tail carry the weight lift 140.9 N, weight 142.2 N
+OK   lift grows with speed squared
+OK   left and right are equal
+OK   pitch stable (nose up -> nose-down torque)
+OK   yaw stable (turns into the wind)
+OK   roll, pitch, yaw damping [-6.02, -0.96, -0.26]
+OK   left aileron down + right up = roll right [17.16  0.    0.55]
+OK   elevator down = nose down [ 0.    3.64 -0.  ]
+OK   rudder right = nose right [ 0.15  0.   -0.57]
+OK   a wing strip really reaches cl_max and cl_min from CONFIG peaks 1.32 and -0.85
+  stall centre (y, body angle of attack deg): [(0.08, 15.3), (0.24, 14.6), (0.39, 14.3), (0.54, 14.0), (0.67, 14.0), (0.8, 13.3), (0.91, 12.4), (1.01, 11.7), (1.09, 12.2), (1.15, 12.6), (1.19, 15.6), (1.21, 16.9)]
+  wing CL at 0,4,8,10,12,16,20,30 deg: [0.51 0.86 1.18 1.28 1.24 0.66 0.42 0.52]
+OK   wing stalls
+OK   air never gives energy to the drone (any direction) largest power 0.000 W
+== helpers
+== LAUNCH (real button click, app stopped)
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+OK   playing in PLANE mode
+  just launched          pos [-392.3    5.4  200. ] air 22.0 climb -0.0 R/P/Y -0.2 +2.3 +0 AoA +2.3 thr 76% push 18.5 surf [ 0.1 -0.1 -8.3  0. ] lift motors 0.0 stall 0.00 | PLANE
+OK   starts at 200 m at cruise speed
+  hands off 12 s         pos [-128.2    7.6  200. ] air 22.0 climb +0.0 R/P/Y -0.0 +2.3 +1 AoA +2.3 thr 76% push 18.5 surf [ 0.1 -0.1 -8.3  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   flies straight and level, hands off height range 0.02 m, speed 22.00..22.01, max roll 0.16, side move 2.19 m
+OK   lift motors are off, only wing + pusher 18.5
+OK   matches the calculated trim AoA 2.33 / 2.34, elevator -8.27 / -8.27
+== bank and turn (joystick with the mouse)
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  joystick right 5 s     pos [-267.   -47.7  198.6] air 21.8 climb +0.2 R/P/Y +35.2 +4.3 -78 AoA +4.0 thr 76% push 18.9 surf [ -0.5   0.5 -10.    0.2] lift motors 0.0 stall 0.00 | PLANE
+OK   right: banks and turns right roll 35, turned -78 deg, sideslip -0.6 deg, height change -1.4 m 'BANK RIGHT 35 deg\nCRUISE PITCH'
+OK     ailerons visibly move in opposite directions peak measured L R E Rud [ 6.7 -6.7 -8.8 14. ]
+OK     sideslip below 5 deg
+  released               pos [-267.6 -138.5  198.8] air 21.8 climb -0.1 R/P/Y -0.2 +2.3 -92 AoA +2.5 thr 76% push 18.9 surf [ 0.1 -0.1 -8.3 -0.8] lift motors 0.0 stall 0.00 | PLANE
+OK     wings level again
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  joystick left 5 s      pos [-268.    59.7  198.7] air 21.8 climb +0.3 R/P/Y -35.2 +4.3 +79 AoA +4.1 thr 76% push 19.0 surf [  0.8  -0.8 -10.   -0. ] lift motors 0.0 stall 0.00 | PLANE
+OK   left: banks and turns left roll -35, turned 79 deg, sideslip 0.3 deg, height change -1.3 m 'BANK LEFT 35 deg\nCRUISE PITCH'
+OK     ailerons visibly move in opposite directions peak measured L R E Rud [ -6.4   6.5  -8.9 -13.9]
+OK     sideslip below 5 deg
+  released               pos [-268.9  148.7  198.9] air 21.8 climb -0.1 R/P/Y +0.2 +2.3 +93 AoA +2.5 thr 76% push 18.9 surf [ 0.2 -0.2 -8.3  1.1] lift motors 0.0 stall 0.00 | PLANE
+OK     wings level again
+== pitch
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  joystick up 2 s        pos [-312.2    5.7  203.3] air 20.5 climb +2.6 R/P/Y -0.1 +10.5 +1 AoA +3.3 thr 76% push 21.3 surf [ 0.2 -0.2 -8.3  0.2] lift motors 0.0 stall 0.00 | PLANE
+  released 5 s           pos [-206.     6.7  204.1] air 21.5 climb -0.1 R/P/Y +0.0 +2.4 +1 AoA +2.7 thr 76% push 19.5 surf [ 0.1 -0.1 -8.3  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   joystick up = nose up pitch 2.3 -> 10.5, height +3.3 m 'WINGS LEVEL\nNOSE UP 8 deg'
+OK     elevator moves the right way (up = -) -3.47
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  joystick down 2 s      pos [-310.     5.7  196.4] air 23.4 climb -2.9 R/P/Y -0.0 -5.7 +0 AoA +1.4 thr 76% push 15.6 surf [ 0.1 -0.1 -8.2  0.1] lift motors 0.0 stall 0.00 | PLANE
+  released 5 s           pos [-191.3    6.7  195.2] air 22.5 climb +0.1 R/P/Y -0.0 +2.3 +1 AoA +2.0 thr 76% push 17.4 surf [ 0.1 -0.1 -8.2  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   joystick down = nose down pitch 2.3 -> -5.7, height -3.6 m 'WINGS LEVEL\nNOSE DOWN 8 deg'
+OK     elevator moves the right way (up = -) 3.47
+== throttle (keys)
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  PgUp                   pos [-176.1    7.4  203.1] air 24.4 climb +0.6 R/P/Y +0.0 +2.3 +1 AoA +0.9 thr 100% push 25.7 surf [ 0.1 -0.1 -7.5  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   Page Up = more throttle THROTTLE: UP thr 0.76 -> 1.00
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  PgDn to 0% + 12 s      pos [-63.9   6.3 177.9] air 17.5 climb -1.7 R/P/Y +0.0 +1.4 +0 AoA +7.0 thr 0% push 0.0 surf [ -0.   0. -12.   0.] lift motors 0.0 stall 0.01 | PLANE
+OK   no throttle: glides down without stalling min speed 17.0, max AoA 7.2, stall part 0.01
+  joystick full up, no throttle pos [ 42.9   6.5 166. ] air 17.5 climb -2.0 R/P/Y +0.0 +0.6 +0 AoA +7.1 thr 0% push 0.0 surf [ -0.    0.  -12.3   0. ] lift motors 0.0 stall 0.01 | PLANE
+OK   stall protection works (full nose up, no throttle) max AoA 7.3, stall part 0.01, min speed 17.2, max roll 0.0
+== all together: turn + nose up + throttle
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  5 s                    pos [-256.4  -33.8  209.4] air 21.5 climb +2.3 R/P/Y +23.9 +9.2 -51 AoA +3.2 thr 100% push 32.3 surf [-0.3  0.3 -8.1  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   stays in control
+OK   visible surfaces = servo angles visible [ 0.2 -0.1 -7.5 -0.2] servo [ 0.2 -0.2 -7.5 -0.1]
+== Stop: everything back to normal
+OK   drone is back at the start, mode HOVER [-88.89   5.38   2.  ] []
+OK   saved scene position not changed (-26.888530731201172, 5.380949974060059, 2)
+  Play = hover           pos [-88.9   5.4   2. ] air 0.0 climb +0.0 R/P/Y +0.0 +0.0 -0 AoA +0.0 thr 0% push 0.0 surf [ 0. -0. -0. -0.] lift motors 142.2 stall 1.00 | HOVER
+OK   hover works again, starts still
+OK   surfaces are held in the middle [ 0.02  0.02 -0.01 -0.  ]
+== launch while hovering (no Stop before)
+OK   button found: LAUNCH AT CRUISE SPEED (TEST)
+  launched               pos [-348.3    5.5  200. ] air 22.0 climb +0.0 R/P/Y -0.1 +2.3 +0 AoA +2.3 thr 76% push 18.5 surf [ 0.1 -0.1 -8.3  0.1] lift motors 0.0 stall 0.00 | PLANE
+OK   launch works during Play
+OK   close() removes everything
+
+RESULT: all passed

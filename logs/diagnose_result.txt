@@ -1,0 +1,45 @@
+Есть ли /World/stl_drone в сохранённой сцене: False
+Ближайшие к центру здания (м): [(126.5, 'Building_34'), (126.5, 'Building_35'), (126.5, 'Building_43')]
+Движок физики: physx
+
+## A вариант не выбран, как есть
+   вариант='' RigidBody=False ArtRoot=False
+   куб:  z 29.973 -> 24.332
+   дрон: z нет тела -> нет тела (падение) -> нет тела (сила); vz None -> None
+   get_rigidbody_transformation ret_val=False 
+   ИТОГ: гравитация=НЕТ, сила=НЕТ
+
+## B physx, как есть
+   вариант='physx' RigidBody=True ArtRoot=True
+   куб:  z 29.973 -> 24.332
+   дрон: z 30.000 -> 25.013 (падение) -> 18.545 (сила); vz -9.810476303100586 -> -2.9576408863067627
+   get_rigidbody_transformation ret_val=True 
+   ИТОГ: гравитация=ДА, сила=ДА
+
+## C physx, без ArticulationRootAPI (как в заметках)
+   вариант='physx' RigidBody=True ArtRoot=True
+   куб:  z 29.973 -> 24.332
+   дрон: z 30.000 -> 30.000 (падение) -> 30.000 (сила); vz 0.0 -> -1.8477487174095586e-05
+   get_rigidbody_transformation ret_val=True 
+   ИТОГ: гравитация=НЕТ, сила=НЕТ
+
+## D physx, с артикуляцией, root_joint jointEnabled=false
+   вариант='physx' RigidBody=True ArtRoot=True
+   куб:  z 29.973 -> 24.332
+   дрон: z 29.973 -> 24.332 (падение) -> 17.198 (сила); vz -10.463905334472656 -> -3.624652862548828
+   get_rigidbody_transformation ret_val=True 
+   ИТОГ: гравитация=ДА, сила=ДА
+
+## E physx, с артикуляцией, root_joint неактивен
+   вариант='physx' RigidBody=True ArtRoot=True
+   куб:  z 29.973 -> 24.332
+   дрон: z 29.973 -> 24.332 (падение) -> 17.198 (сила); vz -10.463905334472656 -> -3.624652862548828
+   get_rigidbody_transformation ret_val=True 
+   ИТОГ: гравитация=ДА, сила=ДА
+
+## F physx, без артикуляции, root_joint неактивен
+   вариант='physx' RigidBody=True ArtRoot=True
+   куб:  z 29.973 -> 24.332
+   дрон: z 29.973 -> 24.986 (падение) -> 18.421 (сила); vz -9.80999755859375 -> -3.2181148529052734
+   get_rigidbody_transformation ret_val=True 
+   ИТОГ: гравитация=ДА, сила=ДА

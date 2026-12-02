@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Drone Sim
+Exec=/home/aybergen/drone_project/start.sh
+Type=Application
+Terminal=false
+Icon=applications-games

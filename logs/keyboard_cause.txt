@@ -1,0 +1,6 @@
+фокус на вьюпорте [PAGE_UP]: опрос нажата=1.0 отпущена=0.0; keyboard_events=['PAGE_UP:KEY_PRESS', 'PAGE_UP:KEY_RELEASE']; input_events(order=-10000)=['PAGE_UP:KEY_PRESS', 'PAGE_UP:KEY_RELEASE']
+фокус на вьюпорте [W]: опрос нажата=1.0 отпущена=0.0; keyboard_events=['W:KEY_PRESS', 'W:KEY_RELEASE']; input_events(order=-10000)=['W:KEY_PRESS', 'W:KEY_RELEASE']
+активно текстовое поле [PAGE_UP]: опрос нажата=1.0 отпущена=0.0; keyboard_events=[]; input_events(order=-10000)=[]
+активно текстовое поле [W]: опрос нажата=1.0 отпущена=0.0; keyboard_events=[]; input_events(order=-10000)=[]
+зажата правая кнопка (полёт камеры) [W]: опрос нажата=1.0 отпущена=0.0; keyboard_events=['W:KEY_PRESS', 'W:KEY_RELEASE']; input_events(order=-10000)=[]
+зажата правая кнопка (полёт камеры) [PAGE_UP]: опрос нажата=1.0 отпущена=0.0; keyboard_events=['PAGE_UP:KEY_PRESS', 'PAGE_UP:KEY_RELEASE']; input_events(order=-10000)=['PAGE_UP:KEY_PRESS', 'PAGE_UP:KEY_RELEASE']

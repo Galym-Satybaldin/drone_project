@@ -1,0 +1,86 @@
+OK   re-run cleans up
+OK   drone is ready
+mass 14.5 CoM [-0.0383 -0.      0.0409] trim [31.94 31.94 39.18 39.18] max 71.1
+inertia matrix [[2.344, -0.0, 0.018], [-0.0, 1.359, -0.0], [0.018, -0.0, 3.607]]
+OK   trim thrusts carry the weight
+OK   mixer stays in 0..max (3000 random commands)
+== hover
+  hover 6 s                pos [-88.89   5.38   2.  ] vel [0. 0. 0.] R/P/Y -0.0 -0.0 -0.0 thrust [31.9 31.9 39.2 39.2] max tilt 0.0 | HOVER
+OK   holds height from the start range 0.000 m
+OK   total thrust = weight 142.2 weight 142.2
+OK   4 forces at the 4 propellers, along local up points [[0.376, 0.42, 0.102], [0.376, -0.42, 0.102], [-0.376, 0.42, 0.102], [-0.376, -0.42, 0.102]]
+OK   no other lifting force (only yaw torque + tiny air forces) sum of all the others 0.0000 N
+== propeller spin (measured from physics)
+OK   speed and direction match the thrust (rev/s, + = CCW) measured [-2.69  2.69  3.3  -3.3 ] wanted [-2.69  2.69  3.31 -3.31]
+== altitude
+  PgUp 3 s                 pos [-88.94   5.38   7.56] vel [-0.   -0.    2.02] R/P/Y +0.0 -0.2 +0.0 thrust [32.1 32.1 39.9 39.9] max tilt 0.3 | HOVER
+  released 6 s             pos [-88.87   5.38   8.44] vel [-0.01 -0.   -0.  ] R/P/Y +0.0 -0.0 +0.0 thrust [31.9 31.9 39.2 39.2] max tilt 0.3 | HOVER
+OK   climbs, then holds 6.45
+  PgDn 1.5 s + 4 s         pos [-88.91   5.38   5.07] vel [-0.    0.    0.01] R/P/Y +0.0 -0.0 +0.0 thrust [31.9 31.9 39.1 39.1] max tilt 0.4 | HOVER
+OK   descends
+== joystick (real simulated mouse), camera unlocked
+  forward 2 s              pos [-84.55   5.38   5.04] vel [ 5.18  0.   -0.09] R/P/Y +0.0 -19.3 -0.0 thrust [34.8 34.8 43.8 43.8] max tilt 19.5 | HOVER
+OK   forward: tilts and flies that way, then stops roll -0.0 pitch -19.5 [ 4.35  0.   -0.03] 'TARGET 10.0 m/s  FORWARD\nrelative to NOSE'
+  back 2 s                 pos [-78.71   5.38   5.07] vel [-5.2  -0.   -0.04] R/P/Y +0.0 +20.1 +0.0 thrust [34.3 34.3 42.5 42.5] max tilt 20.1 | HOVER
+OK   back: tilts and flies that way, then stops roll -0.0 pitch +19.9 [-4.36 -0.   -0.01] 'TARGET 10.0 m/s  BACK\nrelative to NOSE'
+  right 2 s                pos [-88.41   1.12   5.1 ] vel [-0.02 -4.81  0.03] R/P/Y +14.2 +0.1 -0.6 thrust [37.3 27.7 35.9 44. ] max tilt 19.8 | HOVER
+OK   right: tilts and flies that way, then stops roll +19.8 pitch +0.1 [ 0.   -4.26  0.02] 'TARGET 6.0 m/s  RIGHT\nrelative to NOSE'
+  left 2 s                 pos [-88.45  -1.25   5.1 ] vel [-0.03  4.81  0.03] R/P/Y -14.2 +0.1 +0.8 thrust [27.6 37.3 44.1 35.9] max tilt 19.8 | HOVER
+OK   left: tilts and flies that way, then stops roll -19.8 pitch +0.0 [-0.02  4.26  0.02] 'TARGET 6.0 m/s  LEFT\nrelative to NOSE'
+  half stick 9 s           pos [-52.17   5.34   5.1 ] vel [ 4.58 -0.   -0.01] R/P/Y -0.0 -2.9 -0.0 thrust [31.3 31.3 38.7 38.7] max tilt 19.5 | HOVER
+OK   half stick = about 4.6 m/s, steady tilt speed 4.58, target 4.57, tilt 2.9, drag needs 2.9
+  position before the full speed test [-87.3   5.3   5.1]
+== full speed + climb together
+OK   no climb key is active set() set() X11 reading: False
+  full stick 10 s          pos [-8.2   5.34  5.14] vel [ 9.95 -0.   -0.02] R/P/Y +0.0 -6.9 -0.0 thrust [33.  33.  40.5 40.5] max tilt 19.5 | HOVER
+  speed every 0.5 s: [0.5, 2.1, 3.7, 5.2, 6.6, 8.0, 9.1, 9.6, 9.8, 9.8, 9.8, 9.8, 9.8, 9.9, 9.9, 9.9, 9.9, 9.9, 9.9, 10.0]
+  tilt  every 0.5 s: [15.4, 19.5, 19.5, 19.3, 19.2, 17.8, 13.2, 9.2, 7.2, 6.7, 6.7, 6.8, 6.9, 6.9, 6.9, 6.9, 6.9, 6.9, 6.9, 6.9]
+OK   STAYS TILTED at top speed, tilt balances the drag tilt 6.9 deg, drag needs 6.8 deg
+OK   overshoot below 0.5 m/s 9.95
+  + PgUp 2 s               pos [12.76  5.34  8.02] vel [10.22 -0.    2.04] R/P/Y -0.0 -4.0 -0.0 thrust [40.6 40.6 50.6 50.6] max tilt 6.9 | HOVER
+OK   top speed is 10 m/s 9.95
+OK   height held while tilted change 0.05 m
+OK   PgUp works with the joystick 2.88
+  released 8 s             pos [33.11  5.34  9.05] vel [ 0.01 -0.    0.01] R/P/Y +0.0 -0.0 -0.0 thrust [31.9 31.9 39.2 39.2] max tilt 20.3 | HOVER
+OK   brakes and holds position from 10.2 m/s in 18.8 m drift in 3 s 0.025 m
+== long flights in every direction: the nose must stay steady, the motors must keep a reserve
+  right 7 s                pos [ 32.21 -27.74   9.08] vel [-0.2  -5.95 -0.  ] R/P/Y +6.3 -0.2 -1.6 thrust [41.4 22.4 30.1 48. ] max tilt 0.0 | HOVER
+OK   right: right speed, steady nose, motor reserve speed 6.0 (target 6.0), nose moved 2.4 deg, motors 31..68%, tilt 6.3, drag needs 6.1 'TARGET 6.0 m/s  RIGHT\nrelative to NOSE'
+OK     stops and holds stopped in 7.5 m
+  left 7 s                 pos [30.91 -2.14  9.08] vel [-0.21  5.95 -0.  ] R/P/Y -6.3 -0.2 +1.7 thrust [22.3 41.3 48.2 30.2] max tilt 19.8 | HOVER
+OK   left: right speed, steady nose, motor reserve speed 6.0 (target 6.0), nose moved 2.2 deg, motors 31..68%, tilt 6.3, drag needs 6.1 'TARGET 6.0 m/s  LEFT\nrelative to NOSE'
+OK     stops and holds stopped in 7.5 m
+  back 8 s                 pos [-28.36   5.53   9.06] vel [-9.92  0.02  0.01] R/P/Y +0.0 +7.2 -0.1 thrust [33.5 33.5 41.1 41.1] max tilt 19.8 | HOVER
+OK   back: right speed, steady nose, motor reserve speed 9.9 (target 10.0), nose moved 0.3 deg, motors 42..63%, tilt 7.2, drag needs 7.0 'TARGET 10.0 m/s  BACK\nrelative to NOSE'
+OK     stops and holds stopped in 16.3 m
+  forward-right 4 s        pos [-30.87  -6.72   8.96] vel [ 6.01 -5.43 -0.  ] R/P/Y +8.9 -3.8 -0.9 thrust [42.8 25.4 34.8 49.6] max tilt 21.9 | HOVER
+OK   forward-right: right speed, steady nose, motor reserve speed 8.1 (target 8.5), nose moved 3.3 deg, motors 34..70%, tilt 9.7, drag needs 7.5 'TARGET 8.5 m/s  FORWARD-RIGHT\nrelative to NOSE'
+OK     stops and holds stopped in 12.7 m
+  back-left 4 s            pos [-35.57  -3.19   9.04] vel [-6.21  5.09  0.01] R/P/Y -7.8 +4.7 +4.0 thrust [19.3 46.3 53.1 27.5] max tilt 19.9 | HOVER
+OK   back-left: right speed, steady nose, motor reserve speed 8.0 (target 8.5), nose moved 4.3 deg, motors 27..75%, tilt 9.1, drag needs 7.6 'TARGET 8.5 m/s  BACK-LEFT\nrelative to NOSE'
+OK     stops and holds stopped in 12.0 m
+== yaw
+  Q 3 s                    pos [-44.82   4.43   9.07] vel [ 0.   -0.01  0.  ] R/P/Y +0.0 +0.0 +45.7 thrust [31.7 32.2 39.5 38.9] max tilt 0.0 | HOVER
+OK   Q turns left, then holds turned 46 deg, final 76 moved 0.00 m
+  E 3 s                    pos [-44.79   4.39   9.07] vel [-0.01  0.    0.  ] R/P/Y -0.0 +0.0 +30.8 thrust [32.2 31.7 38.9 39.4] max tilt 0.0 | HOVER
+OK   E turns right, then holds turned -46 deg, final 0 moved 0.00 m
+OK   yaw comes from the motors: CW pair up, CCW pair down [ 10. -10. -10.  10.]
+== land, stay, take off
+  PgDn 14 s                pos [-44.82   4.4    0.25] vel [0. 0. 0.] R/P/Y +0.0 -0.4 +11.6 thrust [0. 0. 0. 0.] max tilt 1.1 | HOVER (LANDED)
+  released                 pos [-44.82   4.4    0.25] vel [-0.  0. -0.] R/P/Y -0.0 -0.4 +11.6 thrust [0. 0. 0. 0.] max tilt 0.4 | HOVER (LANDED)
+OK   lands, motors stop
+  take off                 pos [-44.79   4.41   6.7 ] vel [-0.   -0.   -0.01] R/P/Y +0.0 +0.1 +11.6 thrust [32.  32.  39.2 39.2] max tilt 0.4 | HOVER
+OK   takes off again
+== Stop / Play
+OK   reset after Stop
+  panel: MODE: HOVER   Press Play to fly
+  Play again               pos [-88.89   5.38   2.  ] vel [0. 0. 0.] R/P/Y +0.0 +0.0 -0.0 thrust [31.9 31.9 39.2 39.2] max tilt 0.0 | HOVER
+OK   hovers again
+OK   propeller drives are not in the scene file layer
+== config: mass 12 kg
+  12 kg hover              pos [-88.89   5.38   2.  ] vel [ 0. -0.  0.] R/P/Y -0.0 -0.0 -0.0 thrust [26.3 26.3 32.5 32.5] max tilt 0.0 | HOVER
+OK   12 kg works (physics mass too) 117.7
+OK   back to 14.5 kg 14.5 [2.344 1.359 3.607]
+OK   close() removes everything
+
+RESULT: all passed
