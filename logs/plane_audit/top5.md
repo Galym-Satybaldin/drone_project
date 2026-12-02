@@ -1,4 +1,13 @@
-## Top 5 most unrealistic things (and suggested fixes, NOT applied yet)
+## Top 5 most unrealistic things (found in Stage 4.5)
+
+**Stage 4.6: fixes 1-5 are APPLIED.** See the BEFORE vs AFTER table above. Results:
+1. Spiral: the bank now doubles in about 26 s (linear model) / 46 s (flight test). Before it was about 4 s. Dutch roll damping is 0.17-0.18.
+2. Stall: gradual. The wing drops 21 deg (was 91 deg) and the recovery costs 13 m (was 46 m). The nose drops by itself.
+3. Turn entry: sideslip is now under 3 deg (was 7-13 deg). This comes from the aileron-to-rudder mix, the turn-rate rudder, and a bank change of 15 deg/s.
+4. Phugoid: damping ratio 0.12 (was 0.24), from a DC-motor pusher model. Top speed is still 30 m/s.
+5. Glide: the windmilling pusher and the parked lift props add drag. The glide ratio is 10.6 (was 11.7).
+
+Original findings (kept for the record):
 
 1. **Spiral dive is far too fast (test 7).** With the stick left alone at 10-12 deg bank, the bank doubles in about 4 s and the
    plane dives. In the first audit run a stick-fixed phugoid test slowly rolled to 38 deg and fell 200 m. Real planes of this

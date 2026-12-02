@@ -1,8 +1,8 @@
 == t1_trim_and_surfaces
-   V 16: model alpha 9.0 ele -2.4 thr 61 | flown alpha 9.0 ele -2.4 thr 61 V 16.0
-   V 18: model alpha 6.0 ele -0.7 thr 65 | flown alpha 6.0 ele -0.7 thr 65 V 18.0
-   V 22: model alpha 2.3 ele 0.8 thr 76 | flown alpha 2.3 ele 0.8 thr 76 V 22.0
-   V 26: model alpha 0.3 ele 1.6 thr 88 | flown alpha 0.3 ele 1.6 thr 88 V 26.0
-   V 30: model alpha -1.1 ele 2.0 thr 100 | flown alpha -1.1 ele 2.0 thr 100 V 30.0
-   done in 377 s wall time, sim time now 279 s
+   V 16: model alpha 8.9 ele -2.1 thr 64 | flown alpha 8.9 ele -2.1 thr 63 V 16.0
+   V 18: model alpha 6.0 ele -0.6 thr 67 | flown alpha 6.0 ele -0.6 thr 66 V 18.0
+   V 22: model alpha 2.3 ele 0.9 thr 76 | flown alpha 2.3 ele 0.9 thr 76 V 22.0
+   V 26: model alpha 0.2 ele 1.7 thr 87 | flown alpha 0.2 ele 1.7 thr 87 V 26.0
+   V 30: model alpha -1.1 ele 2.1 thr 100 | flown alpha -1.1 ele 2.1 thr 100 V 30.0
+   done in 418 s wall time, sim time now 279 s
 DONE

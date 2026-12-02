@@ -1,0 +1,10 @@
+=== {} V 18.0 m/s: trim alpha 5.97, elevator -0.63, throttle 66.7%, residual 1.0e-01
+  LONGITUDINAL oscillation: period   1.96 s, damping ratio +0.607
+  LONGITUDINAL oscillation: period  13.12 s, damping ratio +0.127
+  LATERAL      real: -7.1240 1/s -> halves in 0.1 s
+  LATERAL      oscillation: period   2.59 s, damping ratio +0.171
+  LATERAL      real: +0.0262 1/s -> DOUBLES in 26.4 s
+  derivatives /rad: Cl_beta -0.1082  Cn_beta +0.0283  CY_beta -0.569 | Cl_p -0.780  Cn_p -0.1735 | Cl_r +0.242  Cn_r -0.0792 | spiral criterion Clb*Cnr - Cnb*Clr = +0.00172 (stable)
+  stall: wing CL max 1.498 at 12.5 deg -> 15.30 m/s | pusher: static 49.0 N, windmill at 18 m/s -1.27 N
+  wing CL vs alpha 0..25 deg: 0.51 0.60 0.68 0.77 0.86 0.95 1.04 1.12 1.21 1.30 1.38 1.45 1.49 1.49 1.44 1.36 1.30 1.23 1.18 1.13 1.08 1.04 1.00 0.97 0.94 0.92
+  pusher dT/dV at cruise throttle: -1.30 N per m/s (constant power would be -0.67)

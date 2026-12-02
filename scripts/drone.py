@@ -56,15 +56,18 @@ _DRONE_SIM_CONFIG = {
     # propellers. The wing and tail have their own drag below (Stage 1 used 0.08 for the nose direction)
     # STAGE 4.4: along the nose 0.016 [E] (was 0.035): slim VT240 fuselage + booms + motor pods + legs + parked props.
     # It gives best lift/drag (11.8) near the VT240 economical cruise 18 m/s
-    "body_cda": (0.016, 0.25, 0.10),
+    # STAGE 4.6: the 4 parked lift propellers now have their own drag ("prop_parking" "parked_cda"), so the nose value
+    # is 0.016 - 4 x 0.0008 = 0.0128 (the total for a parked VTOL is the same as Stage 4.4)
+    "body_cda": (0.0128, 0.25, 0.10),
     "rotor_drag": 0.36,            # N per m/s for each lift propeller at hover thrust
     # STAGE 4.4: stopped lift propellers park ALONG their booms (blades front-to-back), like the real VT240
     "prop_parking": {
         "enabled": True,
         "gain": 4.0,               # 1/s: rotation speed = gain x angle error (smooth stop at the aligned angle)
         "max_rate": 90.0,          # deg/s
-        "unparked_cda": 0.006,     # [E] m2 extra drag of ONE stopped propeller standing across the airflow.
-                                   #     Parked (along the boom) = 0. body_cda above already has the parked propellers
+        "unparked_cda": 0.006,     # [E] m2 extra drag of ONE stopped propeller standing across the airflow
+        "parked_cda": 0.0008,      # [E] m2 drag of ONE stopped propeller parked along its boom (thin blade edge-on,
+                                   #     hub). STAGE 4.6: was hidden in body_cda; now only while the motor is stopped
     },
 
     # ---------- STAGE 2: plane mode.  [M] = measured from the 3D model (scripts/measure_geometry.py)
@@ -94,10 +97,16 @@ _DRONE_SIM_CONFIG = {
             (1.210, -0.027, 0.142, 0.094, -2.03, -5.33, -0.145)),
         "dihedral": 1.2,           # [M] deg
         "camber_factor": 0.9,      # [E] real air gives a bit less camber effect than the theory
-        "cl_max": 1.5, "cl_min": -0.8,     # [M-fit] STAGE 4.4: 1.5 gives the VT240 stall speed (14.5 m/s at 13 kg,
-                                           #     15.3 m/s at 14.5 kg). Was 1.3 [E] (16.5 m/s)
+        "cl_max": 1.55, "cl_min": -0.8,    # [M-fit] section peak. Whole-wing CL max 1.50 -> VT240 stall speed 14.5 m/s at
+                                           #     13 kg = 15.3 m/s at 14.5 kg. (4.4: 1.5; 4.6: 1.55 because the rounded
+                                           #     gradual stall peak sits a bit lower)
         "cd0": 0.014,              # [E] airfoil drag
         "oswald": 0.8,             # [E] span efficiency (lift-induced drag)
+        # STAGE 4.6: GRADUAL STALL (all wing, tail and fin strips). Was: lift fell from CL max to the flat-plate value
+        # within 1.5 deg -> violent wing drop. Real cambered airfoils (NACA 4412 / Clark-Y type) keep about 70-75 % of
+        # CL max 6 deg past the stall angle (trailing-edge stall)
+        "stall_width": 2.5,        # [TYPICAL] deg: how smoothly the flow separates around the stall angle (was 1.5)
+        "post_stall_decay": 14.0,  # [TYPICAL] deg: after the stall, lift falls towards the flat-plate value this slowly
     },
     "tail": {                      # horizontal tail with the elevator
         "area": 0.1227, "span": 0.730, "x": -0.709, "z": 0.143,   # [M] x, z = quarter chord
@@ -111,7 +120,15 @@ _DRONE_SIM_CONFIG = {
         "lower": (0.0317, -0.698, -0.130, 2.3), "upper": (0.0221, -0.641, 0.090, 2.3),
         "cl_max": 0.9, "cd0": 0.014,       # [E]
     },
-    "fuselage": {"cm_alpha": 0.10, "cn_beta": -0.015},     # [E] per rad, the body makes the plane less stable
+    "fuselage": {"cm_alpha": 0.10, "cn_beta": -0.015,     # [E] per rad, the body makes the plane less stable
+        # STAGE 4.6: effects the wing / fin strips miss. Standard aircraft axes (beta + = wind from the right), per rad
+        # and per (r b / 2V). Without them: Cl_beta -0.019, Cn_r -0.029 -> spiral dive, bank doubled in 4 s
+        "cl_beta": -0.09,          # [TYPICAL] roll away from a sideslip: shoulder-mounted wing on the fuselage + wing
+                                   #     tip shape. Total with the strips -0.108; small UAVs -0.05 .. -0.13 (Aerosonde -0.13).
+                                   #     Gives a spiral that doubles the bank in about 26 s (scripts/stability_modes.py)
+        "cn_r": -0.05,             # [TYPICAL] yaw damping of the fuselage, tail boom, lift booms, motor pods and legs
+                                   #     (side area far from the centre of mass). Small UAVs: total Cn_r -0.06 .. -0.12
+    },
     "surfaces": {
         "joints": ("aileron_left", "aileron_right", "elevator", "rudder"),
         "aileron_span": (0.683, 1.159),    # [M] from, to (y, m)
@@ -125,13 +142,20 @@ _DRONE_SIM_CONFIG = {
         "link": "prop_pusher",
         "pos": (-0.912, -0.002, 0.0),      # [M]
         "spin": 1,                 # [M] blade shape: + around the nose axis
-        # STAGE 4.3: propeller model. Throttle sets the motor speed (rpm), thrust = rho n^2 D^4 CT(J),
-        # J = V / (n D), CT = ct0 (1 - (J / j0)^2) (fits APC data). So thrust falls with airspeed, like a real propeller
-        "static_thrust": 80.0,     # [E] N at full throttle, standing still (sets the max rpm)
+        # STAGE 4.6: ELECTRIC MOTOR + PROPELLER. Throttle = battery voltage share (ESC). The motor speed comes from
+        # torque balance: motor torque (voltage - back EMF) / R  =  propeller torque CP(J). Then thrust = CT(J) rho n^2 D^4.
+        # So the motor speeds up when the propeller unloads at high airspeed (like a real one), thrust falls gently
+        # with speed, and the top speed comes from the motor power. Motor off: the propeller windmills (small drag).
+        # (Stage 4.4 had a fixed-rpm curve with j0 0.72: thrust fell 2.5 N per m/s at cruise and over-damped the phugoid)
+        "battery_voltage": 46.6,   # [SPEC] V, VT240 12S battery in flight
+        "static_thrust": 49.0,     # [E-fit] N at full throttle, standing still. Fitted so full throttle level flight = 30 m/s
+        "static_rpm_share": 0.85,  # [TYPICAL] static rpm / no-load rpm (sets the motor Kv and resistance from static_thrust)
         "diameter": 0.513,         # [M] m
-        "ct0": 0.11,               # [E] static thrust coefficient
-        "j0": 0.72,                # [M-fit] advance ratio of zero thrust. STAGE 4.4: 0.72 makes full throttle level flight
-                                   #     = 30 m/s (VT240 max speed). About a 20x10 propeller (pitch 0.25 m)
+        "ct0": 0.10,               # [TYPICAL] static thrust coefficient of a 20-inch electric propeller (APC data)
+        "cp0": 0.045,              # [TYPICAL] static power coefficient
+        "j_zero_thrust": 0.85,     # [TYPICAL] advance ratio J = V / (n D) of zero thrust: cruise propeller, about 20x14
+        "j_zero_power": 0.89,      # [TYPICAL] J where the propeller needs no power = where a free (motor off) propeller
+                                   #     windmills. A bit above j_zero_thrust -> windmilling gives a small DRAG
         "torque_per_thrust": 0.02, # [E] m
         "time_constant": 0.10,     # [E] s
         "throttle_speed": 0.25,    # Page Up / Page Down: change per second (1 = full throttle)
@@ -149,6 +173,16 @@ _DRONE_SIM_CONFIG = {
         "int": (0.10, 0.50),       # roll, pitch
         "ff": (0.10, 0.08),        # roll, pitch
         "sideslip": 0.5,           # rudder against sideslip (a perfect sensor is assumed)
+        # STAGE 4.6: turn coordination (was: 7-13 deg of sideslip when rolling into a turn, rudder hitting its stops)
+        "bank_rate": 15.0,         # [TYPICAL] deg/s: the bank target moves at most this fast (was 60). Normal roll-in of a
+                                   #     light aircraft is 10-20 deg/s. Faster needs more yaw than the small rudder can
+                                   #     give at 18 m/s (full rudder about 1.65 N m) -> the plane skids
+        "ari": 0.80,               # [E] aileron-to-rudder mix: rudder (rad) per roll rate command (rad/s) at gain_speed.
+                                   #     The rudder moves WITH the roll and cancels the adverse yaw of the wing.
+                                   #     From the model: Cn_p -0.17 / rudder power 0.012 per rad -> about 1 rad per rad/s
+        "yaw_ff": 0.36,            # [E] rudder (rad) per turn yaw rate (rad/s) at gain_speed: holds the turn against the
+                                   #     yaw damping (Cn_r) without a skid. From the model: about 7 deg at 30 deg bank, 18 m/s
+        "sideslip_int": 0.5,       # 1/s: slowly removes any sideslip that is left (like ArduPilot YAW2SRV_INT)
         "rudder_key": 10.0,        # Q / E, deg
         # STAGE 4.3: joystick up/down centred = HOLD ALTITUDE (height -> climb speed -> pitch)
         "alt_hold": {"pos": 0.4, "max_climb": 3.0, "vel": 0.6, "int": 0.15, "max_int": 4.0},
@@ -425,6 +459,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             stop = np.clip(1.0 - 5.0 * spin, 0.0, 1.0)
             k = 0.5 * CFG["air_density"] * CFG["prop_parking"]["unparked_cda"] * float(np.linalg.norm(flat))
             forces += [(-k * c * s * flat, q) for c, s, q in zip(self.motors.across, stop, self.motors.pos)]
+            k2 = 0.5 * CFG["air_density"] * CFG["prop_parking"]["parked_cda"] * float(np.linalg.norm(flat))
+            forces += [(-k2 * s * flat, q) for s, q in zip(stop, self.motors.pos)]      # STAGE 4.6
             return [(body, self.com)] + forces, np.zeros(3)
 
     class Pusher:
@@ -433,27 +469,42 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def __init__(self):
             self.c = CFG["pusher"]
             self.pos = np.array(self.c["pos"])
+            self._k = self.motor()
             self.reset()
 
         def reset(self):
-            self.throttle = self.power = self.thrust = 0.0
+            self.throttle = self.power = self.thrust = self.rev = 0.0
 
-        @property
-        def rev_max(self):
-            """Motor speed at full throttle, rev/s (from the static thrust)."""
-            c = self.c
-            return math.sqrt(c["static_thrust"] / (CFG["air_density"] * c["diameter"] ** 4 * c["ct0"]))
+        def motor(self):
+            """Motor constants from the static thrust: Kv (rad/s per V) and resistance (ohm), plus the prop constants."""
+            c, rho, D = self.c, CFG["air_density"], self.c["diameter"]
+            n_s = math.sqrt(c["static_thrust"] / (c["ct0"] * rho * D ** 4))         # rev/s at full throttle, static
+            kq = c["cp0"] * rho * D ** 5 / (2 * math.pi)                           # prop torque = kq (n^2 - u^2)
+            kv = 2 * math.pi * n_s / (c["static_rpm_share"] * c["battery_voltage"])
+            res = (1 - c["static_rpm_share"]) * c["battery_voltage"] / (kq * n_s * n_s * kv)
+            return kv, res, kq
+
+        def rev_at(self, power, speed):
+            """Propeller rev/s at this throttle (0..1, after the motor delay) and forward airspeed."""
+            c, D = self.c, self.c["diameter"]
+            kv, res, kq = self._k
+            V = max(speed, 0.0)
+            u = V / (D * c["j_zero_power"])          # free (windmilling) propeller speed
+            a = max(power, 0.0) * c["battery_voltage"] / (res * kv)
+            b = 2 * math.pi / (res * kv * kv)
+            n = (-b + math.sqrt(b * b + 4 * kq * (a + kq * u * u))) / (2 * kq)
+            return max(n, u)                         # the ESC does not brake: never slower than windmilling
 
         def thrust_at(self, power, speed):
-            """power = motor speed 0..1 (throttle after the motor delay). Thrust in N at this forward airspeed."""
-            if power < 1e-4:
-                return 0.0
-            c = self.c
-            j = max(speed, 0.0) / (power * self.rev_max * c["diameter"])
-            return c["static_thrust"] * power * power * max(0.0, 1.0 - (j / c["j0"]) ** 2)
+            """Thrust in N at this throttle (0..1, after the motor delay) and forward airspeed. Negative = windmill drag."""
+            c, D, V = self.c, self.c["diameter"], max(speed, 0.0)
+            n = self.rev_at(power, V)
+            return c["ct0"] * CFG["air_density"] * D ** 4 * (n * n - (V / (D * c["j_zero_thrust"])) ** 2)
 
         def throttle_for(self, thrust, speed):
             lo, hi = 0.0, 1.0
+            if self.thrust_at(0.0, speed) >= thrust:
+                return 0.0
             for _ in range(40):
                 mid = 0.5 * (lo + hi)
                 lo, hi = (mid, hi) if self.thrust_at(mid, speed) < thrust else (lo, mid)
@@ -530,16 +581,48 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
              self.cd0, self.k) = (np.array(c, float) for c in cols[2:11])
             self.ctl, self.eff = np.array(cols[11], int), np.array(cols[12], float)
             # centre of the smooth stall, placed so that the lift peak is exactly cl_max / cl_min
-            self.width = 0.026
-            pk = [np.abs(c) / self.a + self.width for c in (self.clmax, self.clmin)]
-            self.hi, self.lo = (x + self.width * np.log(x / self.width - 1) for x in pk)
-            self.lo = -self.lo
+            # STAGE 4.6: gradual stall. The stall centre is placed so that the lift PEAK is exactly cl_max / cl_min
+            self.width = math.radians(w["stall_width"]) / 4.4     # separation 10-90 % within stall_width
+            self.decay = math.radians(w["post_stall_decay"])
+            self.round = self.a * math.radians(w["stall_width"]) / 4.0   # rounding of the lift peak (CL units)
+            self.hi, self.pk_hi = self.edge(self.clmax, self.zl, self.a, self.round)
+            self.lo, self.pk_lo = (-x for x in self.edge(-self.clmin, -self.zl, self.a, self.round))
             fix = self.S / self.area[:self.nw].sum()     # strips must add up to the measured area
             self.area[:self.nw] *= fix
             self.reset()
 
         def reset(self):
             self.stall = self.cl = 0.0
+
+        def post(self, e, geo, edge, top, side):
+            """Lift after the stall on one side (side +1 = high angle, -1 = negative angle): 'top' up to the stall angle,
+            then it falls slowly (post_stall_decay) towards the flat-plate value."""
+            plate = CFG["plate_drag"] * np.sin(geo) * np.cos(geo)
+            return plate + (top - plate) * np.exp(-np.maximum(0.0, side * (e - edge)) / self.decay)
+
+        def curve(self, lin, e, geo, i, hi, lo):
+            """CL = smooth minimum of the attached-flow line and the post-stall lift (both sides). The curve only bends
+            DOWN before the peak, like a real airfoil."""
+            k = self.round[i]
+            up = self.post(e, geo, hi, self.a[i] * hi, 1.0)
+            down = self.post(e, geo, lo, self.a[i] * lo, -1.0)
+            m = np.minimum(lin, up)
+            cl = m - k * np.log1p(np.exp(-np.abs(lin - up) / k))                     # smooth min(lin, up)
+            mx = np.maximum(cl, down)
+            return mx + k * np.log1p(np.exp(-np.abs(cl - down) / k))                 # smooth max(., down)
+
+        def edge(self, peak, zl, a, k):
+            """Stall angle (rad of airfoil angle) for each strip, so that the highest lift is exactly 'peak'."""
+            e = np.linspace(0.0, 0.8, 800)[:, None]
+            lo, hi = peak / a, peak / a + 0.25
+            for _ in range(40):
+                mid = 0.5 * (lo + hi)
+                up = self.post(e, e - zl, mid, a * mid, 1.0)
+                lin = a * e
+                cl = np.minimum(lin, up) - k * np.log1p(np.exp(-np.abs(lin - up) / k))
+                big = cl.max(0) > peak
+                lo, hi = np.where(big, lo, mid), np.where(big, mid, hi)
+            return 0.5 * (lo + hi), e[cl.argmax(0), 0]          # stall edge, angle of the lift peak
 
         def strips(self, i, vc, vn, shift):
             """Forces along x and along the normal, for the strips i. shift = extra angle (downwash)."""
@@ -548,19 +631,22 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             e = geo + self.zl[i] + shift[i]
             width = self.width
             hi, lo = self.hi[i], self.lo[i]
-            sg = 1 / (1 + np.exp(-np.clip((e - hi) / width, -50, 50))) + 1 / (1 + np.exp(np.clip((e - lo) / width, -50, 50)))
-            sg = np.minimum(sg, 1.0)                     # 0 = normal flow, 1 = stalled
-            lin = self.a[i] * np.clip(e, lo - 0.2, hi + 0.2)
+            ph, pl = self.pk_hi[i] + width, self.pk_lo[i] - width      # separation grows past the lift peak
+            sg = 1 / (1 + np.exp(-np.clip((e - ph) / width, -50, 50))) + 1 / (1 + np.exp(np.clip((e - pl) / width, -50, 50)))
+            sg = np.minimum(sg, 1.0)                     # 0 = normal flow, 1 = stalled (drag, nose-down torque, panel)
+            lin = self.a[i] * e
             sn, cs = np.sin(geo), np.cos(geo)
             plate = CFG["plate_drag"]
-            cl = (1 - sg) * lin + sg * plate * sn * cs
+            cl = self.curve(lin, e, geo, i, hi, lo)
             cd = self.cd0[i] + (1 - sg) * self.k[i] * lin * lin + sg * plate * sn * sn
             q = 0.5 * CFG["air_density"] * v2 * self.area[i]
             v = np.sqrt(np.maximum(v2, 1e-9))
             fx = q * (-cl * vn - cd * vc) / v            # lift is at 90 deg to the local airflow
             fn = q * (cl * vc - cd * vn) / v
-            # nose-down torque of the airfoil. After the stall the force acts at half chord
-            cmq = q * self.ch[i] * ((1 - sg) * self.cm[i] - sg * 0.25 * plate * sn)
+            # nose-down torque of the airfoil. STAGE 4.6: after the stall the camber torque stays and the centre of
+            # pressure moves back towards half chord -> MORE nose-down (real airfoils: the nose drops at the stall).
+            # Before 4.6 the camber torque faded out with the stall, so the nose tended to RISE
+            cmq = q * self.ch[i] * (self.cm[i] - sg * 0.25 * plate * sn)
             return fx, fn, cmq, cl, sg
 
         def compute(self, v_body, om, surf):
@@ -585,6 +671,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 c = CFG["fuselage"]
                 tq[1] += q * self.mac * c["cm_alpha"] * float(v_body[2]) / sp        # nose up for +alpha
                 tq[2] += q * self.b * c["cn_beta"] * float(v_body[1]) / sp
+                # STAGE 4.6: roll from sideslip and yaw damping the strips miss. Faded in from 8 to 12 m/s, so hover
+                # and the start of the transition are not changed
+                fade = min(1.0, max(0.0, (float(v_body[0]) - 8.0) / 4.0))
+                tq[0] += fade * q * self.b * c["cl_beta"] * (-float(v_body[1]) / sp)
+                tq[2] += fade * q * self.b * c["cn_r"] * float(om[2]) * self.b / (2 * sp)
             return F, tq, cl_w, stall
 
         def wrench(self, v_body, om):
@@ -809,6 +900,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.mode, self.hold_z = "PLANE", None
             self.int = np.zeros(2)
             self.int_h = 0.0                 # STAGE 4.3: altitude hold integrator, rad of pitch
+            self.int_b = 0.0                 # STAGE 4.6: sideslip integrator, rad of rudder
             self.att_cmd = None              # (bank, pitch) deg the autopilot is asked for (flight log)
             self.overspeed = False
             self.bank = self.pitch = 0.0
@@ -839,9 +931,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             # ---- joystick -> target bank and pitch (smooth)
             sx, sy = pilot["raw"]
             sy = sy if c["joystick_up_is_nose_up"] else -sy
-            lim = math.radians(60.0) * dt
+            lim = math.radians(c["bank_rate"]) * dt
             self.bank += float(np.clip(math.radians(c["max_bank"]) * sx - self.bank, -lim, lim))
-            self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim / 2, lim / 2))
+            lim = math.radians(30.0) * dt
+            self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim, lim))
             b = float(np.clip(roll, -1.0, 1.0))
             # STAGE 4.3: angle of attack that gives lift = weight at THIS speed and bank (less when faster)
             a_need = self.zero_lift + (self.trim["alpha"] - self.zero_lift) * (CFG["cruise_speed"] / V) ** 2 / math.cos(b)
@@ -883,7 +976,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.int = np.clip(self.int + np.array(c["int"]) * e[:2] * dt, -0.25, 0.25)
             ail = k2 * (c["rate"][0] * e[0] + self.int[0]) + c["ff"][0] * k * w[0]
             ele = self.trim["elevator"] + k2 * (c["rate"][1] * e[1] + self.int[1]) + c["ff"][1] * k * w[1]
-            rud = -k2 * c["rate"][2] * e[2] - c["sideslip"] * beta - math.radians(c["rudder_key"]) * pilot["yaw"]
+            if abs(self.servos.cmd[3]) < 0.98 * self.servos.max:
+                self.int_b = float(np.clip(self.int_b + c["sideslip_int"] * beta * dt, -0.2, 0.2))
+            rud = (-k2 * c["rate"][2] * e[2] - c["sideslip"] * beta - math.radians(c["rudder_key"]) * pilot["yaw"]
+                   + c["ari"] * k * w[0] - c["yaw_ff"] * k * turn[2] - self.int_b)    # STAGE 4.6: coordination
             self.servos.cmd = np.clip([ail, -ail, ele, rud], -self.servos.max, self.servos.max)
 
     class AutoController:
@@ -1323,6 +1419,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             xq = float(self.aero.r[:self.aero.nw, 0] @ self.aero.area[:self.aero.nw]) / w["area"]
             print(f"[DRONE] centre of mass is {100 * (xq - com[0]):.1f} cm behind the wing quarter chord "
                   f"({25 + 100 * (xq - com[0]) / w['mean_chord']:.0f}% of the mean chord)")
+            kv, res, _ = self.pusher._k
+            print(f"[DRONE] PUSHER motor {kv * 60 / (2 * math.pi):.0f} rpm/V, {res:.2f} ohm at {CFG['pusher']['battery_voltage']} V: "
+                  f"static {self.pusher.thrust_at(1.0, 0.0):.0f} N, full throttle at 30 m/s {self.pusher.thrust_at(1.0, 30.0):.1f} N, "
+                  f"windmilling at 18 m/s {self.pusher.thrust_at(0.0, 18.0):+.1f} N")
             print(f"[DRONE] CRUISE {CFG['cruise_speed']:.1f} m/s: angle of attack {math.degrees(tr['alpha']):+.1f}, elevator "
                   f"{math.degrees(tr['elevator']):+.1f} deg, thrust {tr['thrust']:.1f} N, throttle {100 * tr['throttle']:.0f}%, "
                   f"lift/drag {mass * G / tr['thrust']:.1f}")

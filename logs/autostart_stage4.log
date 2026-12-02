@@ -567,3 +567,7 @@ dget.material_preview-1.1.4] startup
 [6.269s] [ext: isaacsim.ros2.bridge-5.1.4] startup
 [6.328s] Isaac Sim Full App is loaded.
 [6.339s] app ready
+2026-12-02T06:05:59Z [6,828ms] [Warning] [omni.usd] Unexpected reference count of 2 for UsdStage 'anon:0x7340b8000e30:World0.usd' while being closed in UsdContext (this may indicate it is still resident in memory).
+2026-12-02T06:05:59Z [6,912ms] [Warning] [omni.usd] Encountered USD Warnings but USD Diagnostics are currently muted. To view USD Warnings, please set the '/persistent/app/usd/muteUsdDiagnostics' setting to false in Preferences page.
+2026-12-02T06:05:59Z [6,912ms] [Warning] [omni.usd] Encountered USD Warnings but USD Diagnostics are currently muted. To view USD Warnings, please set the '/persistent/app/usd/muteUsdDiagnostics' setting to false in Preferences page.
+2026-12-02T06:05:59Z [6,912ms] [Warning] [omni.usd] Encountered USD Warnings but USD Diagnostics are currently muted. To view USD Warnings, please set the '/persistent/app/usd/muteUsdDiagnostics' setting to false in Preferences page.

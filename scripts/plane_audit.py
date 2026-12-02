@@ -23,7 +23,7 @@ import time
 import paths   # project paths from project.cfg
 
 HOME = os.path.expanduser("~")
-OUT = paths.log("plane_audit")
+OUT = os.environ.get("AUDIT_OUT") or paths.log("plane_audit")
 DATA = os.path.join(OUT, "data")
 ISAAC_PY = paths.ISAAC_PY
 DRONE_PY = paths.script("drone.py")
@@ -712,7 +712,7 @@ def report():
         add("5 Turns", f"{bk} deg bank: height kept", f"worst {dz:.1f} m, throttle {rows5[-1][-1]:.0f} %", "< 5 m",
             verdict(dz, (0, 5), (0, 10)), "The autopilot holds height in the turn by pulling a bit more and adding power.")
         add("5 Turns", f"{bk} deg bank: sideslip while rolling in", f"max {beta_in:.1f} deg, rudder at full stop {rud_sat:.1f} s",
-            "< 5 deg (coordinated), rudder not slamming", worst(verdict(beta_in, (0, 5), (0, 9)), verdict(rud_sat, (0, 0.05), (0, 0.3))),
+            "< 3 deg (coordinated), rudder not slamming", worst(verdict(beta_in, (0, 3), (0, 5)), verdict(rud_sat, (0, 0.05), (0, 0.3))),
             "When it rolls into a turn the nose should follow smoothly; a big sideways skid means poor coordination.")
     axs[0].set_aspect("equal")
     axs[0].set_title("ground track (m)")
@@ -853,17 +853,15 @@ def report():
     axs[1, 0].set_title(f"DUTCH ROLL (side-to-side wobble): period {T_dr:.2f} s, damping {z_dr:.2f}, gone in {st_dr:.1f} s")
     spl = seg("D", "spiral_free")
     t = spl["t"] - spl["t"][0]
-    # flight-test measure: time for the bank to double (or halve) from its value 1 s after the stick is fixed
-    i1 = int(np.argmin(np.abs(t - 1.0)))
-    b0 = abs(float(spl["roll"][i1]))
-    grow = np.where(np.abs(spl["roll"]) >= 2 * b0)[0]
-    shrink = np.where(np.abs(spl["roll"]) <= 0.5 * b0)[0]
-    if len(grow) and (not len(shrink) or grow[0] < shrink[0]):
-        lam, t2 = 1.0, float(t[grow[0]] - t[i1])
-    elif len(shrink):
-        lam, t2 = -1.0, float(t[shrink[0]] - t[i1])
-    else:
-        lam, t2 = 0.0, float("inf")
+    # bank doubling (or halving) time: exponential fit of |bank| after the first 5 s (roll-in wobble gone),
+    # or the direct time to double if the bank grows fast
+    s5 = t > 5.0
+    b0 = abs(float(spl["roll"][s5][0]))
+    lam = float(np.polyfit(t[s5], np.log(np.maximum(np.abs(spl["roll"][s5]), 0.05)), 1)[0])
+    t2 = math.log(2) / abs(lam) if lam != 0 else float("inf")
+    grow = np.where(s5 & (np.abs(spl["roll"]) >= 2 * b0))[0]
+    if len(grow):
+        t2 = min(t2, float(t[grow[0]] - 5.0))
     axs[1, 1].plot(t, spl["roll"], label="bank (deg)")
     axs[1, 1].plot(t, spl["z"] - spl["z"][0], label="height change (m)")
     axs[1, 1].set_title("SPIRAL: stick fixed after a 10 deg bank. " +
@@ -985,9 +983,27 @@ def report():
              f"Calm air, perfect sensors. VT240 stall at 14.5 kg = 14.5 x sqrt(14.5/13) = {vs_spec:.1f} m/s.", "",
              f"**Score: {sum(c[4] == 'PASS' for c in card)} PASS, {sum(c[4] == 'WARN' for c in card)} WARN, "
              f"{sum(c[4] == 'FAIL' for c in card)} FAIL** (out of {len(card)} checks)", "",
-             "| test | check | measured | expected | verdict | in plain words |", "|---|---|---|---|---|---|"]
-    for c in card:
-        lines.append("| " + " | ".join(str(x) for x in c[:4]) + f" | **{c[4]}** | {c[5]} |")
+             "| test | check | BEFORE (Stage 4.5) | AFTER | expected | verdict before -> after | in plain words |",
+             "|---|---|---|---|---|---|---|"]
+    bp = os.path.join(DATA, "before_card.json")
+    before = json.load(open(bp)) if os.path.exists(bp) else []
+    import re
+    norm = lambda it: re.sub(r" at \d+ m/s", "", it)
+    bkey = {(b_[0], norm(b_[1])): b_ for b_ in before}
+    used = set()
+    for i_, c in enumerate(card):
+        key = (c[0], norm(c[1]))
+        b_ = bkey.get(key)
+        if b_ is None and i_ < len(before) and before[i_][0] == c[0] and id(before[i_]) not in used:
+            b_ = before[i_]
+        if b_ is not None:
+            used.add(id(b_))
+        bm, bv = (b_[2], b_[4]) if b_ else ("(new check)", "-")
+        lines.append(f"| {c[0]} | {c[1]} | {bm} | {c[2]} | {c[3]} | {bv} -> **{c[4]}** | {c[5]} |")
+    if before:
+        nb = {v: sum(b_[4] == v for b_ in before) for v in ("PASS", "WARN", "FAIL")}
+        lines.insert(4, f"BEFORE (Stage 4.5): {nb['PASS']} PASS, {nb['WARN']} WARN, {nb['FAIL']} FAIL. "
+                        "Pictures of the BEFORE graphs: [before/](before/)")
     lines += ["", "Graphs: " + ", ".join(f"[{n}]({n})" for n in sorted(os.listdir(OUT)) if n.endswith(".png")), ""]
     top = os.path.join(OUT, "top5.md")
     if os.path.exists(top):
