@@ -3,3 +3,5 @@ logs/flight_*.csv
 logs/flight_*.png
 logs/_test_stage4/
 __pycache__/
+logs/plane_audit/data/frames_*.csv
+logs/plane_audit/data/isaac_*.out
