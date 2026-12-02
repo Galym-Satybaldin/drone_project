@@ -101,9 +101,12 @@ def main():
     fig, (a1, a2) = figure(f"Attitude - {name}", d, 2)
     a1.plot(t, d["roll_deg"], label="roll")
     a1.plot(t, d["pitch_deg"], label="pitch")
+    if "pitch_cmd_deg" in d:             # logs from Stage 4.2 on: what the controller asked for
+        a1.plot(t, d["roll_cmd_deg"], "--", color="C0", lw=0.9, label="roll command")
+        a1.plot(t, d["pitch_cmd_deg"], "--", color="C1", lw=0.9, label="pitch command")
     a1.plot(t, d["angle_of_attack_deg"], label="angle of attack", lw=0.8)
     a1.set_ylabel("deg")
-    a1.legend(loc="upper left")
+    a1.legend(loc="upper left", ncol=5)
     a2.plot(t, d["yaw_deg"], color="purple", label="yaw (heading)")
     a2.set_ylabel("deg")
     a2.legend(loc="upper left")

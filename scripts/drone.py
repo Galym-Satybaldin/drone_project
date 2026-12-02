@@ -22,19 +22,31 @@ _DRONE_SIM_CONFIG = {
     "motor_time_constant": 0.05,   # motor response delay, s (estimate)
     "prop_visual_rev_per_s": 6.0,  # VISUAL spin at max thrust (real speed would only flicker at 60 fps)
 
-    "max_speed": 10.0,             # joystick at the edge = this speed, m/s
-    "max_side_speed": 6.0,         # hover only, m/s: faster sideways air on the fins turns the nose (weathervaning)
+    # ---------- STAGE 4.2: hover like a real quadplane (PX4 / ArduPilot QuadPlane), not like a small quadcopter
+    "max_speed": 5.0,              # hover: joystick at the edge = this speed, m/s
+    "max_side_speed": 4.0,         # hover only, m/s: faster sideways air on the fins turns the nose (weathervaning)
     "max_yaw_thrust": 20.0,        # N per motor that yaw may use, so roll and pitch always keep enough
-    "max_tilt": 20.0,              # the most tilt used to speed up, hold speed and brake
-    "speed_pid": {"vel": 1.2, "int": 0.4},   # speed error -> tilt. "int" finds the tilt that balances the drag
-    "max_jerk": 12.0,              # how fast the tilt command may change, m/s3
+    "hover": {
+        "pusher_forward": True,    # like PX4 VT_FWD_THRUST_EN: the pusher pushes forward, the body stays level
+        "max_nose_down": 4.0,      # deg. Forward tilt is only used if the pusher alone is not enough
+        "max_nose_up": 8.0,        # deg: braking and flying backward
+        "max_roll": 9.0,           # deg: sideways
+        "accel": 1.5,              # m/s2, speeding up forward (pusher)
+        "decel": 1.2,              # m/s2, braking and backward / sideways (tilt)
+        "jerk": 2.5,               # m/s3: how fast the acceleration may change (gentle starts and stops)
+        "tilt_jerk": 4.0,          # m/s3: how fast the tilt command may change (about 23 deg/s)
+        "vel": 1.0, "int": 0.3,    # speed error -> acceleration. "int" balances the drag
+    },
+    "max_tilt": 20.0,              # AUTO transition only: the most tilt it may use
+    "max_jerk": 12.0,              # AUTO transition only: how fast its tilt command may change, m/s3
     "climb_speed": 2.0,            # m/s
-    "yaw_rate": 25.0,              # deg/s
-    "yaw_accel": 10.0,             # deg/s2. Reaction torque is weak, so yaw is slow
+    "yaw_rate": 30.0,              # deg/s
+    "yaw_accel": 15.0,             # deg/s2. Reaction torque is weak, so yaw is slow (Izz 3.6 kg*m2)
     "alt_pid": {"pos": 1.2, "vel": 3.0, "int": 1.0},    # height -> climb speed -> acceleration
     # angle -> rotation speed -> angular acceleration. Each value: roll, pitch, yaw
-    "att_pid": {"angle": (3.5, 3.5, 1.2), "rate": (10.0, 10.0, 3.0), "int": (4.0, 4.0, 0.5)},
-    "pos_hold": {"pos": 0.6, "vel": 1.2},               # after you release the joystick
+    # Stage 4.2: slower and softer (rise about 0.7 s), like a big aircraft. Before: (3.5, 3.5, 1.2), (10, 10, 3), (4, 4, 0.5)
+    "att_pid": {"angle": (2.5, 2.5, 1.2), "rate": (9.0, 9.0, 3.0), "int": (1.5, 1.5, 0.5)},
+    "pos_hold": {"pos": 0.5, "max_speed": 1.0},     # after you release the joystick: position -> speed
 
     # ---------- AIR DRAG (used now, estimates). No wind yet. Wing lift and wing drag come in STAGE 2
     "air_density": 1.225,          # kg/m3
@@ -577,7 +589,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
 
         def reset(self):
             self.int_v = np.zeros(2)         # extra acceleration that balances the air drag
-            self.a = np.zeros(2)             # smooth horizontal acceleration command = tilt command
+            self.a = np.zeros(2)             # smooth horizontal acceleration from TILT (world) = tilt command
+            self.v_ref = None                # smooth speed command (world), limited in acceleration and jerk
+            self.a_ref = np.zeros(2)
+            self.push_force = 0.0            # N, wanted from the pusher
+            self.att_cmd = None              # (roll, pitch) deg that the attitude controller is asked for
             self.hold_xy = self.hold_z = self.yaw = None
             self.yaw_rate = self.vz_cmd = self.int_z = self.t_low = 0.0
             self.int_att = np.zeros(3)
@@ -589,40 +605,77 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.hold_xy, self.hold_z, self.yaw = st["p"][:2].copy(), float(st["p"][2]), st["yaw"]
             self.motors.start_hover()
 
+        @staticmethod
+        def shape(v, a, target, a_up, a_down, jerk, dt):
+            """One axis: the speed command v goes to target with acceleration and jerk limits.
+            It slows its acceleration in time, so it stops at the target without overshoot."""
+            e = target - v
+            lim = a_up if e > 0 else a_down
+            want = math.copysign(min(lim, math.sqrt(2.0 * jerk * abs(e)), 2.0 * abs(e)), e)
+            a += float(np.clip(want - a, -jerk * dt, jerk * dt))
+            return v + a * dt, a
+
         def tilt_command(self, st, stick, dt):
-            p, v = st["p"], st["v"]
-            a_max = G * math.tan(math.radians(CFG["max_tilt"]))
+            """STAGE 4.2. Joystick -> smooth speed command -> acceleration.
+            Forward: pusher, body stays level. Backward, sideways and braking: small tilt."""
+            p, v, c = st["p"], st["v"], CFG["hover"]
+            yaw = st["yaw"]
+            cy, sy = math.cos(yaw), math.sin(yaw)
+            to_h = lambda w: np.array([cy * w[0] + sy * w[1], -sy * w[0] + cy * w[1]])   # world -> heading
+            to_w = lambda h: np.array([cy * h[0] - sy * h[1], sy * h[0] + cy * h[1]])    # heading -> world
+            if self.v_ref is None:           # start from the real speed (also after AUTO / PLANE)
+                self.v_ref, self.a_ref = v[:2].copy(), np.zeros(2)
             if np.any(stick):
                 self.hold_xy = None
-                k = CFG["speed_pid"]
                 target = stick * CFG["max_speed"]
-                side = abs(float(-math.sin(st["yaw"]) * target[0] + math.cos(st["yaw"]) * target[1]))
+                side = abs(float(-sy * target[0] + cy * target[1]))
                 target = target * min(1.0, CFG["max_side_speed"] / max(side, 1e-6))    # same direction, less speed
-                e = target - v[:2]
-                a = k["vel"] * e + self.int_v
-                if np.linalg.norm(a) < a_max:    # no build-up while the tilt is at its limit
-                    self.int_v = self.int_v + k["int"] * e * dt
-                    self.int_v = self.int_v * min(1.0, 3.0 / max(float(np.linalg.norm(self.int_v)), 1e-6))
-            else:                            # joystick released: brake, then hold the position
-                self.int_v = np.zeros(2)     # no drag to balance when the drone stands still
+            else:                            # joystick released: brake smoothly, then hold the position
                 k = CFG["pos_hold"]
-                if self.hold_xy is None and np.linalg.norm(v[:2]) < 0.3:
+                if self.hold_xy is None and np.linalg.norm(v[:2]) < 0.3 and np.linalg.norm(self.v_ref) < 0.05:
                     self.hold_xy = p[:2].copy()
-                v_des = np.zeros(2)
+                target = np.zeros(2)
                 if self.hold_xy is not None:
-                    v_des = k["pos"] * (self.hold_xy - p[:2])
-                    v_des *= min(1.0, 2.0 / max(float(np.linalg.norm(v_des)), 1e-6))
-                a = k["vel"] * (v_des - v[:2])
-            a = a * min(1.0, a_max / max(float(np.linalg.norm(a)), 1e-6))
-            d = a - self.a
-            self.a = self.a + d * min(1.0, CFG["max_jerk"] * dt / max(float(np.linalg.norm(d)), 1e-9))
+                    target = k["pos"] * (self.hold_xy - p[:2])
+                    target *= min(1.0, k["max_speed"] / max(float(np.linalg.norm(target)), 1e-6))
+            # speed command in heading axes: forward speeds up with the pusher, the rest with tilt
+            vh, ah, th = to_h(self.v_ref), to_h(self.a_ref), to_h(target)
+            push = c["pusher_forward"]
+            # forward axis, + direction = pusher (speed up forward or brake a backward motion), - direction = tilt
+            out = [self.shape(vh[0], ah[0], th[0], c["accel"] if push else c["decel"], c["decel"], c["jerk"], dt),
+                   self.shape(vh[1], ah[1], th[1], c["decel"], c["decel"], c["jerk"], dt)]
+            self.v_ref, self.a_ref = to_w(np.array([out[0][0], out[1][0]])), to_w(np.array([out[0][1], out[1][1]]))
+
+            # speed controller (heading axes): feed-forward + P + I (I balances the drag)
+            e = to_h(self.v_ref - v[:2])
+            a = to_h(self.a_ref) + c["vel"] * e + self.int_v
+            g_dn, g_up, g_side = (G * math.tan(math.radians(c[n])) for n in ("max_nose_down", "max_nose_up", "max_roll"))
+            if push:
+                f_push = max(float(a[0]), 0.0) * self.m                       # N
+                vx = float((st["R"].T @ v)[0])
+                f_max = self.pusher.thrust_at(1.0, vx)
+                tilt_f = min(float(a[0]), 0.0) + max(f_push - f_max, 0.0) / self.m      # only the rest is tilt
+                self.push_force = min(f_push, f_max)
+            else:
+                tilt_f, self.push_force = float(a[0]), 0.0
+            tilt = np.array([np.clip(tilt_f, -g_up, g_dn), np.clip(a[1], -g_side, g_side)])
+            limited = abs(tilt[0] - tilt_f) > 1e-6 or abs(tilt[1] - a[1]) > 1e-6
+            if not limited:                  # no build-up while the tilt is at its limit
+                self.int_v = self.int_v + c["int"] * e * dt
+                self.int_v *= min(1.0, 1.0 / max(float(np.linalg.norm(self.int_v)), 1e-6))
+            if not np.any(stick) and self.hold_xy is None:
+                self.int_v *= max(0.0, 1.0 - dt)          # braking: the drag is going away
+            d = to_w(tilt) - self.a
+            self.a = self.a + d * min(1.0, c["tilt_jerk"] * dt / max(float(np.linalg.norm(d)), 1e-9))
+            if self.push_force > 0.01:
+                self.pusher.throttle = self.pusher.throttle_for(self.push_force, vx)
 
         def update(self, st, pilot, dt, tilt=None, lift=0.0):
             """tilt (STAGE 3): fixed horizontal acceleration command instead of the joystick (sets the attitude).
             lift (STAGE 3): wing lift in N that already carries part of the weight."""
             p, v, R, om = st["p"], st["v"], st["R"], st["om"]
             up = pilot["climb"]
-            self.pusher.throttle = 0.0       # plane parts are not used in hover: surfaces stay in the middle
+            self.pusher.throttle = 0.0       # tilt_command may turn the pusher on (forward). Surfaces stay in the middle
             self.servos.cmd = np.zeros(4)
             if R[2, 2] < 0.2:                # more than 78 deg of tilt: motors off
                 self.mode = "CRASHED - press Stop"
@@ -665,10 +718,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.tilt_command(st, pilot["stick"], dt)
             else:                            # STAGE 3: the transition sets the attitude
                 self.int_v[:] = 0.0
+                self.v_ref = None            # hover starts again from the real speed
                 d = np.asarray(tilt, float) - self.a
                 self.a = self.a + d * min(1.0, CFG["max_jerk"] * dt / max(float(np.linalg.norm(d)), 1e-9))
             dr = math.radians(CFG["yaw_accel"]) * dt
-            self.yaw_rate += float(np.clip(pilot["yaw"] * math.radians(CFG["yaw_rate"]) - self.yaw_rate, -dr, dr))
+            step = float(np.clip(pilot["yaw"] * math.radians(CFG["yaw_rate"]) - self.yaw_rate, -dr, dr))
+            self.yaw_rate += step
+            yaw_acc = step / dt              # STAGE 4.2: planned yaw acceleration, given to the motors directly
             lag = wrap(self.yaw - st["yaw"])
             if abs(lag) < math.radians(25) or lag * self.yaw_rate < 0:
                 self.yaw = wrap(self.yaw + self.yaw_rate * dt)
@@ -676,7 +732,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             zb /= np.linalg.norm(zb)
             yb = np.cross(zb, [math.cos(self.yaw), math.sin(self.yaw), 0.0])
             yb /= np.linalg.norm(yb)
-            E = R.T @ np.column_stack([np.cross(yb, zb), yb, zb])
+            Rd = np.column_stack([np.cross(yb, zb), yb, zb])
+            self.att_cmd = (math.degrees(math.atan2(Rd[2, 1], Rd[2, 2])), math.degrees(math.asin(float(np.clip(Rd[2, 0], -1, 1)))))
+            E = R.T @ Rd
             ang = math.acos(float(np.clip((np.trace(E) - 1) / 2, -1, 1)))
             vee = np.array([E[2, 1] - E[1, 2], E[0, 2] - E[2, 0], E[1, 0] - E[0, 1]])
             err = vee * (ang / (2 * math.sin(ang)) if 1e-4 < ang < 3.1 else 0.5)
@@ -686,12 +744,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             e_rate = np.array(k["angle"]) * err + R.T @ np.array([0.0, 0.0, self.yaw_rate]) - om
             if not self.motors.saturated:
                 self.int_att = np.clip(self.int_att + np.array(k["int"]) * e_rate * dt, -1.0, 1.0)
-            acc = np.array(k["rate"]) * e_rate + self.int_att
+            acc = np.array(k["rate"]) * e_rate + self.int_att + R.T @ np.array([0.0, 0.0, yaw_acc])
             self.motors.mix(total, self.J @ acc + np.cross(om, self.J @ om))
 
         def start_from_ground(self, st):
             self.landed, self.t_low = False, 0.0
             self.int_att[:], self.a[:], self.int_v[:] = 0.0, 0.0, 0.0
+            self.v_ref, self.a_ref = None, np.zeros(2)
             self.int_z = self.vz_cmd = self.yaw_rate = 0.0
             self.hold_xy, self.hold_z, self.yaw = st["p"][:2].copy(), float(st["p"][2]), st["yaw"]
 
@@ -783,6 +842,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         @property
         def hold_z(self):
             return self.climb_to if self.phase == "CLIMB" else self.hover.hold_z
+
+        @property
+        def att_cmd(self):
+            return self.hover.att_cmd if self.phase not in (None, "CRASHED") else None
 
         def start(self, st):
             """Play pressed in AUTO: start like hover (on the ground), then climb and go forward."""
@@ -893,7 +956,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         Rows are kept in memory and written to the file once per second, so the physics step stays fast."""
         COLUMNS = ("time_s", "mode", "auto_phase", "transition_pct", "status",
                    "x_m", "y_m", "z_m", "altitude_m", "climb_mps", "airspeed_mps", "ground_speed_mps",
-                   "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg",
+                   "roll_deg", "pitch_deg", "yaw_deg", "angle_of_attack_deg", "roll_cmd_deg", "pitch_cmd_deg",
                    "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
                    "pusher_throttle_pct", "pusher_thrust_N",
                    "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg")
@@ -936,10 +999,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 t = tel
                 status = t["mode"].replace(",", ";").replace("\n", " ")
                 aoa = "" if t["alpha"] is None else f"{t['alpha']:.2f}"
+                cmd = ",".join(f"{x:.2f}" for x in t["att_cmd"]) if t.get("att_cmd") else ","
                 self.rows.append(
                     f"{self.t:.3f},{flight_mode},{phase},{trans:.1f},{status},"
                     f"{p[0]:.3f},{p[1]:.3f},{p[2]:.3f},{t['alt']:.3f},{t['vz']:.3f},{t['airspeed']:.3f},{t['speed']:.3f},"
-                    f"{t['roll']:.2f},{t['pitch']:.2f},{t['yaw']:.2f},{aoa},"
+                    f"{t['roll']:.2f},{t['pitch']:.2f},{t['yaw']:.2f},{aoa},{cmd},"
                     "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["thrust"])
                     + f"{100 * t['throttle']:.1f},{t['push']:.2f},"
                     "{:.2f},{:.2f},{:.2f},{:.2f}\n".format(*t["surf"]))
@@ -1395,7 +1459,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             yaw=math.degrees(yaw), thrust=self.motors.thrust.copy(), airspeed=air,
                             alpha=math.degrees(math.atan2(-vb[2], vb[0])) if air > 3.0 else None,
                             throttle=self.pusher.throttle, push=self.pusher.thrust, stall=self.aero.stall,
-                            protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle))
+                            protect=getattr(self.ctrl, "protect", False), surf=np.degrees(self.servos.angle),
+                            att_cmd=getattr(self.ctrl, "att_cmd", None))
             self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
 
         def transition(self):
@@ -1468,7 +1533,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             if not lab:
                 return
             if r.on:
-                x, col = f"\u25cf REC  {r.t:5.1f} s   {os.path.basename(r.path)}", 0xFF3030FF
+                x, col = f"[REC]  {r.t:5.1f} s   {os.path.basename(r.path)}", 0xFF3030FF
             elif r.err:
                 x, col = "REC ERROR - see Console", 0xFF3030FF
             elif not r.c.get("enabled", True):

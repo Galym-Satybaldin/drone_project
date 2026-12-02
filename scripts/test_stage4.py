@@ -49,7 +49,7 @@ try:
     tl.play(); sec(5)
     f = files()
     ok("one log file was made", len(f) == 1, f)
-    ok("REC label shows recording", c.rec.on and "REC" in c.rec_label.text and c.rec_label.text.startswith("●"), repr(c.rec_label.text))
+    ok("REC label shows recording", c.rec.on and "REC" in c.rec_label.text and c.rec_label.text.startswith("[REC]"), repr(c.rec_label.text))
     tl.stop(); up(20)
     ok("Stop closes the file", not c.rec.on)
     rows = read(f[0]); t = np.array([float(r["time_s"]) for r in rows])

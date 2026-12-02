@@ -1,0 +1,7 @@
+== before: scripted hover flight (/tmp/claude-1000/-home-aybergen/11c727d6-fc85-4cec-9896-5d55ac5284d5/scratchpad/drone_before.py)
+  end: HOVER pos [-47.9  -41.07  16.3 ]
+== attitude step test
+== AUTO -> PLANE -> HOVER
+  reached PLANE after 56 s, airspeed 21.4
+  end: HOVER HOVER speed 0.01 alt 158.8
+DONE
