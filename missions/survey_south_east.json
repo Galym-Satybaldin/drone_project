@@ -1,0 +1,16 @@
+{
+  "name": "Survey south-east district",
+  "description": "Lawnmower survey over the south-east district (x -50..350 m, y -350..150 m): 3 rows 400 m long, 250 m apart, at 175 m. A plane needs long rows (to settle on the line after each turn) and rows wider apart than its U-turn (about 115 m at 30 deg bank).",
+  "speed": 18.0,
+  "takeoff_alt": 40.0,
+  "transition_alt": 175.0,
+  "return_alt": 180.0,
+  "waypoints": [
+    [350.0, -350.0, 175.0],
+    [-50.0, -350.0, 175.0],
+    [-50.0, -100.0, 175.0],
+    [350.0, -100.0, 175.0],
+    [350.0, 150.0, 175.0],
+    [-50.0, 150.0, 175.0]
+  ]
+}

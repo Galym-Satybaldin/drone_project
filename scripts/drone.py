@@ -246,6 +246,20 @@ _DRONE_SIM_CONFIG = {
         "timeout": 40.0,           # s: speeding up takes longer -> message on the panel
     },
 
+    # ---------- STAGE 4.8: AUTONOMOUS MISSIONS (like ArduPilot QuadPlane AUTO). Missions are missions/*.json
+    "mission": {
+        "folder": os.path.join(os.environ.get("DRONE_PROJECT_ROOT", os.path.expanduser("~/drone_project")), "missions"),
+        "max_bank": 30.0,          # deg: the most bank the navigation asks for (the plane limit 35 + stall prevention stay)
+        "l1_period": 15.0,         # s, L1 guidance (ArduPilot NAVL1_PERIOD; smaller = tighter, more twitchy)
+        "l1_damping": 0.75,        # ArduPilot NAVL1_DAMPING
+        "accept_radius": 30.0,     # m: a waypoint counts as reached this close (or at the turn-ahead point)
+        "back_distance": 130.0,    # m from home: start the back-transition (it slows from 18 to 9 m/s, then brakes)
+        "home_speed": 5.0,         # m/s, hover flight to the home point after the back-transition
+        "land_speed": (2.0, 0.8),  # m/s down: above 10 m / last 10 m
+        "clearance": (20.0, 40.0), # m: vertical / horizontal distance to a building that START MISSION wants
+        "trail_every": 0.5,        # s: the flown path (trail) in the 3D view gets a point this often
+    },
+
     # ---------- STAGE 4: flight data log (a CSV file for every Play)
     "flight_log": {
         "enabled": True,
@@ -265,6 +279,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     import ctypes
     import os
     import numpy as np
+    import json
     import omni.appwindow
     import omni.kit.app
     import omni.timeline
@@ -292,7 +307,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     TRAVEL = (JOY - KNOB) / 2 - 2            # ручка целиком остаётся внутри круга
     DEAD = 0.08                              # мёртвая зона в центре
     JOY_W, JOY_H = 212, 284
-    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 634, 768     # STAGE 4.7: +57 px (protections)
+    PANEL_W, PANEL_H, PANEL_H_OPEN = 330, 733, 867     # STAGE 4.7: +57 px (protections), 4.8: +99 px (missions)
     # окна, при которых W/S управляют дроном (в остальных может идти набор текста)
     WS_WINDOWS = ("Viewport", "Drone Control", "Drone Joystick")
     DIRS = ("FORWARD", "FORWARD-RIGHT", "RIGHT", "BACK-RIGHT", "BACK", "BACK-LEFT", "LEFT", "FORWARD-LEFT")
@@ -1017,7 +1032,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             """Plane autopilot (wings level, height hold, TECS speed) + lift motors that carry what the wing does not
             and hold the attitude. The same mix as the TRANSITION (STAGE 3)."""
             qa, q, hv, R = CFG["protections"]["q_assist"], self.q, self.hover, st["R"]
-            calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0)
+            calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0, nav=None)
             if hv.hold_z is not None:
                 self.hold_z = hv.hold_z      # plane and lift motors hold the same height
             self.fly(st, calm, dt, True, assist=True)
@@ -1104,6 +1119,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             # ---- joystick -> target bank and pitch (smooth)
             sx, sy = pilot["raw"]
             sy = sy if c["joystick_up_is_nose_up"] else -sy
+            nav = pilot.get("nav")           # STAGE 4.8: mission navigation: dict(bank rad, alt m, speed m/s)
+            if nav is not None:
+                sx = sy = 0.0
+                self.hold_z, self.v_dem = float(nav["alt"]), float(nav["speed"])
             # STAGE 4.7: bank limit. ON: 35 deg, less when slow (stall prevention). OFF: the joystick goes to 70 deg
             mb = c["max_bank"] if on else max(c["max_bank"], P["max_bank_off"])
             lim_b = math.radians(mb)
@@ -1112,7 +1131,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 lim_b = min(lim_b, math.acos(1.0 / n_max) if n_max > 1.0 else 0.0)
             self.bank_limit = math.degrees(lim_b)
             lim = math.radians(c["bank_rate"] * (3.0 if assist else 1.0)) * dt
-            self.bank += float(np.clip(math.radians(mb) * sx - self.bank, -lim, lim))
+            want_b = math.radians(mb) * sx if nav is None else float(nav["bank"])
+            self.bank += float(np.clip(want_b - self.bank, -lim, lim))
             self.bank = float(np.clip(self.bank, -lim_b, lim_b))
             lim = math.radians(30.0) * dt
             self.pitch += float(np.clip(math.radians(c["max_pitch"]) * sy - self.pitch, -lim, lim))
@@ -1304,6 +1324,262 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     self.phase, self.finished = None, "HOVER"
             self.pusher.throttle = self.thr
 
+    class MissionController:
+        """STAGE 4.8: autonomous mission, like ArduPilot QuadPlane AUTO:
+        TAKEOFF (VTOL, straight up to takeoff_alt) -> CLIMB (straight up to transition_alt, nose to waypoint 1) ->
+        TRANSITION -> NAV (plane, L1 guidance through the waypoints, smooth turn-ahead) -> RETURN (plane, to home at
+        return_alt) -> BACK_TRANSITION -> HOME (hover to the home point) -> LAND -> DONE.
+        The plane part goes through PlaneController, so the bank limit, stall prevention and Q-ASSIST stay on."""
+
+        PLANE_PHASES = ("NAV", "RETURN")
+
+        def __init__(self, hover, plane, trans):
+            self.hover, self.plane, self.trans = hover, plane, trans
+            self.mission, self.name = None, ""
+            self.reset()
+
+        def reset(self):
+            self.phase = "IDLE" if self.mission is None else "READY"
+            self.mode = "MISSION: choose one and press START MISSION"
+            self.home, self.wps, self.i, self.reached = None, [], 0, 0
+            self.A = None                    # start of the leg that is flown now (x, y, z)
+            self.A_alt = None                # altitude at the start of the leg (the target goes smoothly to the next one)
+            self.xt = self.along = self.leg_len = self.wp_dist = self.eta = 0.0
+            self.alt_target = float("nan")
+            self.abort_req, self.t_home = False, 0.0
+
+        def load(self, data, name):
+            self.mission, self.name = data, name
+            self.reset()
+
+        # ---- what the panel and the log read (from the controller that flies now)
+        def _act(self):
+            if self.phase in self.PLANE_PHASES:
+                return self.plane
+            if self.phase in ("TRANSITION", "BACK_TRANSITION"):
+                return self.trans
+            return self.hover
+
+        @property
+        def hold_z(self):
+            return self._act().hold_z
+
+        @property
+        def att_cmd(self):
+            return self._act().att_cmd
+
+        @property
+        def protect(self):
+            return getattr(self._act(), "protect", False)
+
+        @property
+        def overspeed(self):
+            return getattr(self._act(), "overspeed", False)
+
+        @property
+        def q(self):
+            return self.plane.q if self.phase in self.PLANE_PHASES else None
+
+        @property
+        def bank_limit(self):
+            return self.plane.bank_limit if self.phase in self.PLANE_PHASES else None
+
+        @property
+        def v_dem(self):
+            return self.plane.v_dem if self.phase in self.PLANE_PHASES else None
+
+        def start(self, st):
+            """Play pressed (or START MISSION in HOVER): home = here, VTOL take-off."""
+            self.reset()
+            self.hover.start(st)
+            if self.mission is None:
+                return
+            self.home = np.array(st["p"], float)
+            self.wps = [np.array(w, float) for w in self.mission["waypoints"]]
+            self.phase = "TAKEOFF"
+            print(f"[DRONE] MISSION '{self.name}': {len(self.wps)} waypoints, home ({self.home[0]:.0f}, {self.home[1]:.0f})")
+
+        def abort(self):
+            """ABORT (RETURN HOME)."""
+            if self.phase in ("NAV",):
+                self.start_leg("RETURN", self.plane_pos)
+            elif self.phase in ("TAKEOFF", "CLIMB"):
+                self.phase = "HOME"
+            elif self.phase == "TRANSITION":
+                self.abort_req = True        # finish the transition, then fly home
+            else:
+                return
+            print(f"[DRONE] MISSION ABORT: returning home ({self.phase})")
+
+        def crash(self, text):
+            self.phase, self.mode = "CRASHED", f"MISSION CRASHED: {text} - press Stop"
+            self.hover.motors.off()
+            self.plane.pusher.throttle, self.plane.servos.cmd = 0.0, np.zeros(4)
+
+        def target(self):
+            """The point the leg goes to: waypoint i, or home at return_alt."""
+            if self.phase == "RETURN":
+                return np.array([self.home[0], self.home[1], self.mission.get("return_alt", 180.0)])
+            return self.wps[self.i]
+
+        def start_leg(self, phase, A, alt=None):
+            self.phase, self.A = phase, np.array(A, float)
+            self.A_alt = float(alt if alt is not None else A[2])
+
+        def yaw_to(self, st, xy):
+            err = wrap(math.atan2(xy[1] - st["p"][1], xy[0] - st["p"][0]) - st["yaw"])
+            return float(np.clip(err / 0.35, -1.0, 1.0)), err
+
+        def nav(self, st):
+            """L1 guidance (ArduPilot AP_L1_Control): aim at the point L1 metres ahead on the leg; lateral
+            acceleration 2 V^2 sin(eta) / L1 -> bank. Waypoint switch at the turn-ahead point of the next turn."""
+            mc, p, v = CFG["mission"], st["p"], st["v"]
+            B = self.target()
+            A = self.A[:2]
+            AB = B[:2] - A
+            L = float(np.linalg.norm(AB))
+            u = AB / L if L > 1.0 else (B[:2] - p[:2]) / max(float(np.linalg.norm(B[:2] - p[:2])), 1e-6)
+            ap = p[:2] - A
+            along, xt = float(ap @ u), float(u[0] * ap[1] - u[1] * ap[0])     # xt + = left of the leg
+            V = max(float(np.linalg.norm(v[:2])), 5.0)
+            L1 = max(mc["l1_period"] * mc["l1_damping"] * V / math.pi, 30.0)
+            s = along + (math.sqrt(L1 * L1 - xt * xt) if abs(xt) < L1 else 0.0)
+            to = A + u * s - p[:2]
+            eta = wrap(math.atan2(to[1], to[0]) - math.atan2(v[1], v[0]))
+            eta = float(np.clip(eta, -math.pi / 2, math.pi / 2))
+            bank = -math.atan(2.0 * V * V * math.sin(eta) / L1 / G)          # target on the left -> bank left (-)
+            bmax = math.radians(mc["max_bank"])
+            bank = float(np.clip(bank, -bmax, bmax))
+            self.xt, self.along, self.leg_len = xt, along, L
+            self.wp_dist = float(np.linalg.norm(B[:2] - p[:2]))
+            # altitude target: from the leg start to the waypoint, smoothly along the leg (ArduPilot does the same)
+            k = float(np.clip(along / L, 0.0, 1.0)) if L > 1.0 else 1.0
+            a0 = self.A_alt if self.A_alt is not None else float(B[2])
+            self.alt_target = a0 + (float(B[2]) - a0) * k
+            # remaining path for the ETA
+            rest, prev = self.wp_dist, B
+            if self.phase == "NAV":
+                for w in self.wps[self.i + 1:]:
+                    rest += float(np.linalg.norm(w[:2] - prev[:2]))
+                    prev = w
+                rest += float(np.linalg.norm(self.home[:2] - prev[:2]))
+            self.eta = rest / max(V, 1.0)
+            # waypoint reached? (turn-ahead: start the turn so the circle ends on the next leg)
+            if self.phase == "NAV":
+                nxt = self.wps[self.i + 1] if self.i + 1 < len(self.wps) else np.array([*self.home[:2], 0.0])
+                d2 = nxt[:2] - B[:2]
+                turn = abs(wrap(math.atan2(d2[1], d2[0]) - math.atan2(u[1], u[0]))) if np.linalg.norm(d2) > 1 else 0.0
+                R = V * V / (G * math.tan(bmax))
+                roll_in = V * mc["max_bank"] / CFG["plane_control"]["bank_rate"]     # m flown while the bank builds up (and back)
+                ahead = min(R * math.tan(min(turn, math.pi / 2) / 2) + (roll_in if turn > 0.1 else 0.0), 0.45 * L)   # U-turns: like 90 deg
+                if L - along < max(mc["accept_radius"], ahead) or along > L:
+                    self.reached += 1
+                    print(f"[DRONE] MISSION waypoint {self.i + 1}/{len(self.wps)} reached "
+                          f"({self.wp_dist:.0f} m away, cross-track {xt:+.1f} m)")
+                    if self.i + 1 < len(self.wps):
+                        self.A, self.A_alt, self.i = B.copy(), float(B[2]), self.i + 1
+                    else:
+                        self.start_leg("RETURN", B)
+            return dict(bank=bank, alt=self.alt_target, speed=float(self.mission.get("speed", CFG["cruise_speed"])))
+
+        @property
+        def plane_pos(self):
+            return self._last_p if getattr(self, "_last_p", None) is not None else self.home
+
+        def update(self, st, pilot, dt):
+            mc, hv, tc, pl = CFG["mission"], self.hover, self.trans, self.plane
+            p = st["p"]
+            self._last_p = np.array(p, float)
+            calm = dict(pilot, stick=np.zeros(2), raw=(0.0, 0.0), climb=0.0, yaw=0.0, nav=None)
+            m = self.mission
+            ph = self.phase
+            if ph in ("IDLE", "READY"):
+                hv.update(st, calm, dt)
+                return
+            if ph == "CRASHED":
+                return self.crash(self.mode)
+            if ph == "DONE":
+                hv.update(st, dict(calm, climb=-1.0), dt)        # stays landed, motors off
+                self.mode = f"MISSION '{self.name}' COMPLETE - landed at home"
+                return
+            if ph in ("TAKEOFF", "CLIMB"):
+                goal = m.get("takeoff_alt", 40.0) if ph == "TAKEOFF" else m.get("transition_alt", 175.0)
+                vz = CFG["transition"]["climb_speed"] * float(np.clip((goal - p[2]) / 4.0, 0.2, 1.0))
+                yaw, err = self.yaw_to(st, self.wps[0][:2]) if ph == "CLIMB" else (0.0, 0.0)
+                hv.update(st, dict(calm, climb=vz / CFG["climb_speed"] if p[2] < goal - 0.3 else 0.0, yaw=yaw), dt)
+                if hv.mode.startswith("CRASHED"):
+                    return self.crash(hv.mode)
+                self.alt_target = goal
+                self.mode = f"MISSION {ph}: {p[2]:.0f} / {goal:.0f} m" + (f", nose to WP 1 ({math.degrees(err):+.0f} deg)" if ph == "CLIMB" else "")
+                if ph == "TAKEOFF" and p[2] > goal - 0.5:
+                    self.phase = "CLIMB"
+                elif ph == "CLIMB" and p[2] > goal - 0.5 and abs(err) < math.radians(5):
+                    tc.reset()
+                    tc.request("PLANE", "HOVER")             # straight into FORWARD at this height
+                    self.phase = "TRANSITION"
+                return
+            if ph == "TRANSITION":
+                tc.update(st, calm, dt)
+                self.mode = "MISSION " + tc.mode
+                if tc.phase == "CRASHED":
+                    return self.crash(tc.mode)
+                if tc.finished == "PLANE":
+                    tc.finished = None
+                    self.start_leg("RETURN" if self.abort_req else "NAV", p)      # altitude starts from here
+                    pl.v_dem = float(m.get("speed", CFG["cruise_speed"]))
+                return
+            if ph in self.PLANE_PHASES:
+                cmd = self.nav(st)
+                pl.update(st, dict(calm, nav=cmd), dt)
+                if pl.mode.startswith("CRASHED"):
+                    return self.crash(pl.mode)
+                q = "  Q-ASSIST" if pl.q is not None else ""
+                if self.phase == "NAV":
+                    self.mode = (f"MISSION NAV: WP {self.i + 1}/{len(self.wps)}  {self.wp_dist:.0f} m  "
+                                 f"ETA {self.eta:.0f} s  xt {self.xt:+.1f} m{q}")
+                else:
+                    self.mode = f"MISSION RETURN: home {self.wp_dist:.0f} m  ETA {self.eta:.0f} s{q}"
+                    d_home = float(np.linalg.norm(self.home[:2] - p[:2]))     # fresh (wp_dist may still be the last waypoint)
+                    if d_home < mc["back_distance"] and pl.q is None:
+                        tc.request("HOVER", "PLANE")
+                        self.phase = "BACK_TRANSITION"
+                return
+            if ph == "BACK_TRANSITION":
+                tc.update(st, calm, dt)
+                self.mode = "MISSION BACK-" + tc.mode
+                if tc.phase == "CRASHED":
+                    return self.crash(tc.mode)
+                if tc.finished == "HOVER":
+                    tc.finished = None
+                    hv.hold_xy, self.phase, self.t_home = None, "HOME", 0.0
+                return
+            d = self.home[:2] - p[:2]
+            dist = float(np.linalg.norm(d))
+            self.wp_dist, self.alt_target = dist, float(hv.hold_z if hv.hold_z is not None else p[2])
+            if ph == "HOME":
+                if dist > 3.0:
+                    stick = d / dist * min(1.0, dist / 15.0) * mc["home_speed"] / CFG["max_speed"]
+                    hv.update(st, dict(calm, stick=stick), dt)
+                else:
+                    hv.hold_xy = self.home[:2].copy()
+                    hv.update(st, calm, dt)
+                slow = float(np.linalg.norm(st["v"][:2])) < 0.3
+                self.t_home = self.t_home + dt if dist < 1.0 and slow else 0.0
+                self.mode = f"MISSION HOME: {dist:.1f} m to the home point"
+                if self.t_home > 1.5:
+                    self.phase = "LAND"
+            elif ph == "LAND":
+                hv.hold_xy = self.home[:2].copy()
+                h = float(p[2] - self.home[2])
+                fast, slow_ = mc["land_speed"]
+                hv.update(st, dict(calm, climb=-(fast if h > 10.0 else slow_) / CFG["climb_speed"]), dt)
+                self.mode = f"MISSION LAND: {max(h, 0.0):.1f} m above home"
+                if hv.landed:
+                    self.phase = "DONE"
+                    print(f"[DRONE] MISSION '{self.name}' complete: landed {dist:.2f} m from home")
+            if hv.mode.startswith("CRASHED"):
+                self.crash(hv.mode)
+
     class FlightLog:
         """STAGE 4: writes one CSV row every 1/rate_hz s of simulation time while Play runs.
         Rows are kept in memory and written to the file once per second, so the physics step stays fast."""
@@ -1313,7 +1589,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                    "thrust_FL_N", "thrust_FR_N", "thrust_RL_N", "thrust_RR_N",
                    "pusher_throttle_pct", "pusher_thrust_N", "lift_props_park_err_deg",
                    "aileron_L_deg", "aileron_R_deg", "elevator_deg", "rudder_deg",
-                   "airspeed_target_mps", "bank_limit_deg", "q_assist", "protections")     # STAGE 4.7
+                   "airspeed_target_mps", "bank_limit_deg", "q_assist", "protections",     # STAGE 4.7
+                   "mission_phase", "mission_wp", "cross_track_m", "wp_dist_m", "mission_target_alt_m")   # STAGE 4.8
 
         def __init__(self):
             self.c = CFG.get("flight_log", {})
@@ -1364,7 +1641,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     "{:.2f},{:.2f},{:.2f},{:.2f},".format(*t["surf"])
                     + ("" if t.get("v_dem") is None else f"{t['v_dem']:.1f}") + ","
                     + ("" if t.get("bank_limit") is None else f"{t['bank_limit']:.1f}") + ","
-                    + f"{int(bool(t.get('assist')))},{int(bool(t.get('prot_on', True)))}\n")
+                    + f"{int(bool(t.get('assist')))},{int(bool(t.get('prot_on', True)))},"
+                    + (",,,," if t.get("mission") is None else
+                       "{},{},{},{:.1f},{}".format(*t["mission"])) + "\n")
                 self.n += 1
                 if len(self.rows) >= self.c["rate_hz"]:      # about once per second
                     self.flush()
@@ -1557,6 +1836,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.controllers = {"HOVER": hover, "PLANE": plane,
                                 "TRANSITION": TransitionController(hover, plane, self.motors, self.pusher, self.servos, self.aero,
                                                        m_sum, self.trim, (v0, v1))}
+            old = getattr(self, "_mission_keep", None)              # STAGE 4.8 (a loaded mission survives prepare)
+            self.controllers["MISSION"] = MissionController(hover, plane, self.controllers["TRANSITION"])
+            if old:
+                self.controllers["MISSION"].load(*old)
+            if stopped:
+                self.start_pos = [float(x) for x in M0.ExtractTranslation()]
+                self.buildings = self.find_buildings(st)
             print(f"[DRONE] TRANSITION: the wing starts to help at {v0:.1f} m/s, lift motors stop above {v1:.1f} m/s "
                   f"(stall {vs:.1f} m/s). TRANSITION climbs to {tc['altitude']:.0f} m first")
             plane.hover, plane.aero, plane.m = hover, self.aero, m_sum          # STAGE 4.7: Q-ASSIST, TECS
@@ -1637,6 +1923,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             tl = omni.timeline.get_timeline_interface()
             auto, cur = self.controllers["TRANSITION"], self.flight_mode
             if tl.is_stopped():
+                if m == "MISSION":
+                    return
                 if m == "PLANE":             # there is no runway: start in the air at cruise speed
                     self.launch()
                     return
@@ -1650,6 +1938,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                     tl.play()
                 return
             if cur == "TRANSITION" and auto.phase == "CRASHED":
+                return
+            if cur == "MISSION":             # STAGE 4.8
+                print("[DRONE] MISSION is flying: use ABORT (RETURN HOME), or Stop")
+                self.mission_msg = "Mission flying: use ABORT (RETURN HOME), or Stop"
                 return
             if m == "HOVER":
                 if cur == "HOVER":
@@ -1845,8 +2137,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             att_cmd=getattr(self.ctrl, "att_cmd", None),
                             # STAGE 4.7
                             assist=getattr(self.ctrl, "q", None) is not None, prot_on=bool(CFG["protections"]["enabled"]),
-                            bank_limit=getattr(self.ctrl, "bank_limit", None) if self.flight_mode == "PLANE" else None,
-                            v_dem=getattr(self.ctrl, "v_dem", None) if self.flight_mode == "PLANE" else None)
+                            bank_limit=getattr(self.ctrl, "bank_limit", None) if self.flight_mode in ("PLANE", "MISSION") else None,
+                            v_dem=getattr(self.ctrl, "v_dem", None) if self.flight_mode in ("PLANE", "MISSION") else None,
+                            mission=self.mission_tel())
+            self.update_trail(p)
             self.rec.add(dt, self.flight_mode, *self.transition(), self.tel, p)
 
         def transition(self):
@@ -1856,6 +2150,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 return "", 100.0
             if self.flight_mode == "HOVER":
                 return "", 0.0
+            if self.flight_mode == "MISSION":        # STAGE 4.8: mission phase, share of the weight on the wing
+                share = float(self.motors.thrust.sum()) / (self.params["m"] * G)
+                return self.controllers["MISSION"].phase, float(np.clip(100.0 * (1.0 - share), 0.0, 100.0))
             auto = self.controllers["TRANSITION"]
             share = float(self.motors.thrust.sum()) / (self.params["m"] * G)
             return auto.phase or "", float(np.clip(100.0 * (1.0 - share), 0.0, 100.0))
@@ -2002,11 +2299,12 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                        + ("-" if t['alpha'] is None else f"{t['alpha']:+.1f} deg"),
                        f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
-                if self.flight_mode in ("PLANE", "TRANSITION") and not t["mode"].startswith("CRASHED"):
+                if self.flight_mode in ("PLANE", "TRANSITION", "MISSION") and "CRASHED" not in t["mode"]:
                     txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else
                                "   OVERSPEED" if t.get("overspeed") else "")
             self.update_rec()
             self.update_prot()
+            self.update_mission_label()
             for lab, x in zip((self.label, *self.tel_labels.values()), txt):
                 if lab.text != x:
                     lab.text = x
@@ -2015,6 +2313,187 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 part = f / self.motors.max
                 bar.width = ui.Percent(max(0.5, min(100.0, 100 * part)))
                 lab.text = f"{f:5.1f} N  {100 * part:3.0f}%"
+
+        # ======================= STAGE 4.8: MISSIONS =======================
+        @staticmethod
+        def find_buildings(st):
+            """[name, xmin, ymin, zmin, xmax, ymax, zmax] of every /World/City/Building* (for the route check)."""
+            cache = UsdGeom.BBoxCache(Usd.TimeCode.Default(), [UsdGeom.Tokens.default_, UsdGeom.Tokens.render])
+            out = []
+            city = st.GetPrimAtPath("/World/City")
+            for prim in (city.GetChildren() if city else []):
+                if prim.GetName().startswith("Building"):
+                    r = cache.ComputeWorldBound(prim).ComputeAlignedRange()
+                    out.append([prim.GetName(), *[round(float(v), 2) for v in r.GetMin()], *[round(float(v), 2) for v in r.GetMax()]])
+            return out
+
+        def mission_files(self):
+            folder = CFG["mission"]["folder"]
+            try:
+                return sorted(f for f in os.listdir(folder) if f.endswith(".json"))
+            except OSError:
+                return []
+
+        def check_route(self, data, home):
+            """Safety check of the whole route against the buildings. Returns a list of warnings (empty = OK)."""
+            cv, ch = CFG["mission"]["clearance"]
+            wps = [np.array(w, float) for w in data["waypoints"]]
+            out, seen = [], set()
+            tr = data.get("transition_alt", 175.0)
+            first = wps[0][:2] - home[:2]
+            first = first / max(float(np.linalg.norm(first)), 1e-6)
+            legs = [("take-off + climb at home", home[:2], home[:2], tr),
+                    ("transition", home[:2], home[:2] + first * 400.0, tr)]
+            prev = home[:2]
+            for i, w in enumerate(wps):
+                legs.append((f"leg to WP {i + 1}", prev if i else home[:2] + first * 400.0, w[:2],
+                             min(w[2], wps[i - 1][2]) if i else min(w[2], tr)))
+                prev = w[:2]
+            legs.append(("return home", prev, home[:2], data.get("return_alt", 180.0)))
+            for name, a, b, alt in legs:
+                n = max(2, int(np.linalg.norm(b - a) / 10.0) + 1)
+                for f in np.linspace(0.0, 1.0, n):
+                    q = a + (b - a) * f
+                    for bd in self.buildings:
+                        if (bd[1] - ch <= q[0] <= bd[4] + ch and bd[2] - ch <= q[1] <= bd[5] + ch
+                                and alt < bd[6] + cv and (name, bd[0]) not in seen):
+                            seen.add((name, bd[0]))
+                            out.append(f"{name} at {alt:.0f} m passes {bd[0]} (top {bd[6]:.0f} m): {alt - bd[6]:.0f} m clearance, "
+                                       f"wanted {cv:.0f} m")
+            for i, w in enumerate(wps):
+                if max(abs(w[0]), abs(w[1])) > 500.0:
+                    out.append(f"WP {i + 1} is outside the city ground (1 x 1 km)")
+            return out
+
+        def start_mission(self, path=None):
+            """START MISSION button (or a test with a file path). Returns True when the mission starts."""
+            if not self.ctrl or self.launch_n:
+                return False
+            if path is None:
+                files = self.mission_files()
+                if not files:
+                    self.mission_msg = "No missions in the missions/ folder"
+                    return False
+                k = self.mission_combo.model.get_item_value_model().as_int if self.mission_combo else 0
+                path = os.path.join(CFG["mission"]["folder"], files[min(k, len(files) - 1)])
+            try:
+                data = json.load(open(path))
+                assert len(data["waypoints"]) >= 1 and all(len(w) == 3 for w in data["waypoints"])
+            except Exception as e:
+                self.mission_msg = f"Mission file error: {e}"
+                print("[DRONE] MISSION:", self.mission_msg)
+                return False
+            name = data.get("name", os.path.splitext(os.path.basename(path))[0])
+            tl = omni.timeline.get_timeline_interface()
+            playing = not tl.is_stopped()
+            if playing and self.flight_mode != "HOVER":
+                self.mission_msg = "Press HOVER and wait (or Stop) before START MISSION"
+                print("[DRONE] MISSION:", self.mission_msg)
+                return False
+            home = np.array(self.last[0] if playing and self.last else self.start_pos, float)
+            warn = self.check_route(data, home)
+            for w in warn:
+                print("[DRONE] MISSION WARNING:", w)
+            self.mission_msg = (f"WARNING: {len(warn)} route problem(s), see Console" if warn else f"'{name}': route clears the buildings")
+            mc = self.controllers["MISSION"]
+            mc.load(data, name)
+            self._mission_keep = (data, name)
+            self.draw_route(data, home)
+            self.trail, self.trail_t = [], 0.0
+            if playing:
+                self.flight_mode, self.ctrl = "MISSION", mc
+                pose = self.last
+                mc.start(dict(p=pose[0], yaw=math.atan2(pose[1][1, 0], pose[1][0, 0])))
+            else:
+                if self.tidy_n:
+                    self.tidy_n = 0
+                    self.end_launch()
+                self.flight_mode, self.ctrl = "MISSION", mc
+                self.reset()
+                tl.play()
+            print(f"[DRONE] START MISSION '{name}' ({os.path.basename(path)})")
+            return True
+
+        def abort_mission(self):
+            if self.flight_mode == "MISSION":
+                self.controllers["MISSION"].abort()
+                self.mission_msg = "ABORT: returning home"
+
+        def mission_tel(self):
+            if self.flight_mode != "MISSION":
+                return None
+            mc = self.controllers["MISSION"]
+            plane = mc.phase in mc.PLANE_PHASES
+            return (mc.phase, mc.i + 1 if mc.wps else "", f"{mc.xt:.2f}" if plane else "", mc.wp_dist,
+                    "" if mc.alt_target != mc.alt_target else f"{mc.alt_target:.1f}")
+
+        VIZ = "/World/MissionViz"
+
+        def draw_route(self, data, home):
+            """Planned route (yellow line), waypoints (orange balls), home (green). Session layer: never saved."""
+            st = omni.usd.get_context().get_stage()
+            wps = [np.array(w, float) for w in data["waypoints"]]
+            tr, ret = data.get("transition_alt", 175.0), data.get("return_alt", 180.0)
+            pts = [(home[0], home[1], home[2]), (home[0], home[1], tr), *[tuple(w) for w in wps],
+                   (home[0], home[1], ret), (home[0], home[1], home[2])]
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                st.RemovePrim(self.VIZ)
+                UsdGeom.Xform.Define(st, self.VIZ)
+                self.curve(st, self.VIZ + "/Route", pts, 1.5, (1.0, 0.85, 0.1))
+                for i, w in enumerate(wps):
+                    sp = UsdGeom.Sphere.Define(st, f"{self.VIZ}/WP_{i + 1}")
+                    sp.CreateRadiusAttr(5.0)
+                    sp.AddTranslateOp().Set(Gf.Vec3d(*map(float, w)))
+                    sp.CreateDisplayColorAttr([Gf.Vec3f(1.0, 0.45, 0.0)])
+                sp = UsdGeom.Sphere.Define(st, self.VIZ + "/Home")
+                sp.CreateRadiusAttr(3.0)
+                sp.AddTranslateOp().Set(Gf.Vec3d(float(home[0]), float(home[1]), 0.5))
+                sp.CreateDisplayColorAttr([Gf.Vec3f(0.1, 0.9, 0.2)])
+                self.curve(st, self.VIZ + "/Trail", [tuple(map(float, home)), tuple(map(float, home))], 1.0, (0.1, 0.8, 1.0))
+
+        @staticmethod
+        def curve(st, path, pts, width, color):
+            c = UsdGeom.BasisCurves.Define(st, path)
+            c.CreateTypeAttr("linear")
+            c.CreatePointsAttr([Gf.Vec3f(*map(float, q)) for q in pts])
+            c.CreateCurveVertexCountsAttr([len(pts)])
+            c.CreateWidthsAttr([width])
+            c.SetWidthsInterpolation(UsdGeom.Tokens.constant)
+            c.CreateDisplayColorAttr([Gf.Vec3f(*color)])
+            return c
+
+        def update_trail(self, p):
+            """Flown path (light blue line) in the 3D view while a mission flies."""
+            if self.flight_mode != "MISSION" or getattr(self, "trail", None) is None:
+                return
+            self.trail_t += 1.0 / 60.0
+            if self.trail and self.trail_t < CFG["mission"]["trail_every"]:
+                return
+            self.trail_t = 0.0
+            self.trail.append(Gf.Vec3f(*map(float, p)))
+            st = omni.usd.get_context().get_stage()
+            prim = st.GetPrimAtPath(self.VIZ + "/Trail")
+            if prim and len(self.trail) >= 2:
+                with Usd.EditContext(st, st.GetSessionLayer()):
+                    c = UsdGeom.BasisCurves(prim)
+                    c.GetPointsAttr().Set(self.trail)
+                    c.GetCurveVertexCountsAttr().Set([len(self.trail)])
+
+        def update_mission_label(self):
+            lab = getattr(self, "mission_label", None)
+            if not lab:
+                return
+            mc = self.controllers.get("MISSION") if self.controllers else None
+            if self.flight_mode == "MISSION" and mc is not None and mc.phase not in ("IDLE", "READY"):
+                if mc.phase in ("NAV", "RETURN"):
+                    nxt = f"WP {mc.i + 1}/{len(mc.wps)}" if mc.phase == "NAV" else "HOME"
+                    x = f"{mc.phase}  next {nxt}  {mc.wp_dist:.0f} m  ETA {mc.eta:.0f} s"
+                else:
+                    x = f"{mc.phase}" + (f"  home {mc.wp_dist:.0f} m" if mc.phase in ("HOME", "LAND") else "")
+            else:
+                x = getattr(self, "mission_msg", "") or "Choose a mission, then START MISSION"
+            if lab.text != x:
+                lab.text = x
 
         # ======================= STAGE 4.7: PROTECTIONS =======================
         def toggle_protections(self):
@@ -2458,6 +2937,14 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                             ui.Button(m, clicked_fn=lambda m=m: self.set_mode(m))
                     self.prot_btn = ui.Button("", height=30, clicked_fn=self.toggle_protections)     # STAGE 4.7
                     self.prot_label = ui.Label("", height=18)
+                    with ui.HStack(spacing=5, height=26):        # STAGE 4.8: missions
+                        ui.Label("Mission", width=52)
+                        names = [os.path.splitext(f)[0] for f in self.mission_files()] or ["(no missions in missions/)"]
+                        self.mission_combo = ui.ComboBox(0, *names)
+                    with ui.HStack(spacing=5, height=30):
+                        ui.Button("START MISSION", clicked_fn=self.start_mission)
+                        ui.Button("ABORT (RETURN HOME)", clicked_fn=self.abort_mission)
+                    self.mission_label = ui.Label("", height=18)
                     ui.Button("LAUNCH AT CRUISE SPEED (TEST)", height=30, clicked_fn=self.launch)
                     ui.Button("TEST SURFACES (6 s, in HOVER)", height=30, clicked_fn=self.test_surfaces)
                     self.rec_label = ui.Label("", height=18, style={"color": 0xFF808080})   # STAGE 4
@@ -2498,6 +2985,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.filter_sub = self.inp.subscribe_to_input_events(self.on_key_filter, order=0)
             print("[DRONE] HOVER: joystick = speed (by tilting). Altitude: Page Up / Page Down or arrows (W / S too). Yaw: Q / E. "
                   f"X11 key polling: {'ON' if self.x11.dpy else 'OFF'}")
+            print(f"[DRONE] MISSIONS: {len(self.mission_files())} in {CFG['mission']['folder']} (START MISSION on the panel)")
             print("[DRONE] Modes: HOVER / TRANSITION (take off, climb, go into plane flight) / PLANE. "
                   "HOVER in plane flight = slow down on the lift motors.")
             print("[DRONE] Ready." if ok else "[DRONE] NOT ready.")
@@ -2520,6 +3008,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.bars, self.tel_labels = {}, {}
             self.label = self.lock_btn = self.joy_label = self.knob = self.joy_area = self.backup = None
             self.prot_btn = self.prot_label = None
+            self.mission_combo = self.mission_label = None
             for w in (self.win, self.joy_win):
                 if w:
                     w.destroy()

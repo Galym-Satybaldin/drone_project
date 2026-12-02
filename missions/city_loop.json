@@ -1,0 +1,15 @@
+{
+  "name": "City loop",
+  "description": "A loop around the whole city (about 3.3 km) at 180-190 m, then return home and land.",
+  "speed": 18.0,
+  "takeoff_alt": 40.0,
+  "transition_alt": 175.0,
+  "return_alt": 180.0,
+  "waypoints": [
+    [350.0, -420.0, 180.0],
+    [350.0, 420.0, 190.0],
+    [-480.0, 420.0, 190.0],
+    [-480.0, -420.0, 180.0],
+    [200.0, -420.0, 180.0]
+  ]
+}

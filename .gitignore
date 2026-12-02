@@ -12,3 +12,4 @@ assets/_*_tmp.usd
 sensor_data/
 logs/plane_audit/before/data/frames_*.csv
 logs/plane_audit/before/data/isaac_*.out
+logs/missions/*_frames.csv
