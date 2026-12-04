@@ -14,6 +14,8 @@ All flight code is in `scripts/drone.py`. Start everything with `./start.sh` (it
 | 4.7 | ArduPilot-style protections: bank limit 35 deg, stall prevention (less bank when slow), TECS throttle, Q-ASSIST, PROTECTIONS ON/OFF |
 | 4.8 | Old "AUTO" button renamed **TRANSITION**. New **autonomous missions** (MISSION mode) |
 | horn | Branch `a/sensor-horn`: **sensor horn** on top (Mid-360 lidar + Insta360 X5, 0.615 kg), SENSORS ON/OFF, ROS 2 topics. `drone.add_payload()`. See `docs/sensor_horn.md` |
+| zal2 | Branch `a/zal2-map`: second map, the **scanned hall** (`MAP=zal2 ./start.sh`), hover only, very tight. See `docs/zal2_map.md` |
+| brake | Branch `a/lidar-safety`: **LIDAR BRAKE** in HOVER, stops 3 m before obstacles. `drone.set_hover_limiter()`. See `docs/lidar_brake.md` |
 
 ## Panel buttons
 
@@ -59,6 +61,8 @@ The log has the columns `mission_phase, mission_wp, cross_track_m, wp_dist_m, mi
 | `~/isaacsim62/bin/python3 scripts/test_missions.py [NAME]` | flies the missions start to finish | `logs/missions/` |
 | `~/isaacsim62/bin/python3 scripts/test_sensor_horn.py` | sensor horn: mass, stall, lidar, ROS 2 (needs /opt/ros/jazzy) | `logs/sensor_horn/` |
 | `HORN=off` or `HORN=on` before any test above | the same test with the horn, sensors OFF / ON | as the test |
+| `~/isaacsim62/bin/python3 scripts/test_zal2.py` | zal2 hall: hover with SENSORS ON, lidar sees the walls, screenshot | `logs/zal2/` |
+| `~/isaacsim62/bin/python3 scripts/test_lidar_brake.py city` (or `zal2`, `zal2 +x`) | lidar brake ON vs OFF towards an obstacle | `logs/lidar_brake/` |
 | `scripts/run_horn_flight_tests.sh` | all flight tests: no horn / OFF / ON (long, 2 processes) | `logs/sensor_horn/flight_tests/` |
 
 ## Mission accuracy (test_missions.py, Stage 4.8)

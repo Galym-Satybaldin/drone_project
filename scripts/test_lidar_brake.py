@@ -1,4 +1,4 @@
-"""Lidar brake test (headless). Usage:  <ISAAC_SIM>/bin/python3 scripts/test_lidar_brake.py city|zal2
+"""Lidar brake test (headless). Usage:  <ISAAC_SIM>/bin/python3 scripts/test_lidar_brake.py city|zal2 [+x|-x|+y|-y  (zal2 only)]
 city: hover, full joystick towards the nearest building face (straight along X), brake ON, then the same with brake OFF.
 zal2: hover at the safe spot in the hall, full joystick towards the side with the most room, brake ON, then OFF.
 Brake ON must stop the drone about 3 m (margin) before the obstacle, without touching it; OFF shows what happens without.
@@ -15,7 +15,8 @@ OUT = paths.log("lidar_brake") + "/"
 os.makedirs(OUT, exist_ok=True)
 SCENE = paths.map_scene(MAP)
 TMP = os.path.join(os.path.dirname(SCENE), f"_brake_{MAP}_tmp" + os.path.splitext(SCENE)[1])
-res = open(OUT + f"{MAP}_result.txt", "w")
+TAG = MAP + (f"_{sys.argv[2]}" if len(sys.argv) > 2 else "")      # e.g. zal2_+x
+res = open(OUT + f"{TAG}_result.txt", "w")
 def say(*a): res.write(" ".join(map(str, a)) + "\n"); res.flush(); print("[TEST]", *a, flush=True)
 bad = []
 def ok(name, cond, extra=""):
@@ -73,7 +74,7 @@ try:
     else:
         mp = json.load(open(os.path.join(os.path.dirname(SCENE), "map.json")))
         runs = mp["free_run_from_spawn_m"]
-        k = max(runs, key=runs.get)                     # the side with the most room
+        k = sys.argv[2] if len(sys.argv) > 2 else max(runs, key=runs.get)     # default: the side with the most room
         theta = {"+x": 0.0, "-x": math.pi, "+y": math.pi / 2, "-y": -math.pi / 2}[k]
         say(f"push towards {k}: {runs[k]} m free from the drone centre (spawn clearance {mp['spawn_clearance_m']} m)")
         gap, T_PUSH = None, 15.0
@@ -112,7 +113,7 @@ try:
         A, move, crashed = run(on)
         tag = "ON" if on else "OFF"
         out[tag] = (A, move, crashed)
-        np.save(OUT + f"{MAP}_{tag}_rows.npy", A)   # t, x, y, z, speed, gap, dist ahead, vmax, braking, nearest point xyz
+        np.save(OUT + f"{TAG}_{tag}_rows.npy", A)   # t, x, y, z, speed, gap, dist ahead, vmax, braking, nearest point xyz
         g = A[:, 5]
         say(f"brake {tag}: moved {np.nanmax(move):.2f} m towards it, max speed {np.nanmax(A[:, 4]):.2f} m/s, "
             f"end speed {A[-1, 4]:.2f} m/s, crashed {crashed}" +
@@ -128,7 +129,12 @@ try:
         ok("brake ON: the lidar saw the building (distance ahead was measured)", np.isfinite(A_on[:, 6]).any())
         ok("brake OFF (to compare): gets much closer or hits it", g_off < 1.0 or c_off, f"closest {g_off:.2f} m, crashed {c_off}")
     else:
-        ok("brake ON: holds back (moves < 0.3 m towards the obstacle)", np.nanmax(m_on) < 0.3, f"{np.nanmax(m_on):.2f} m")
+        d_on = A_on[np.isfinite(A_on[:, 6]), 6]
+        ok(f"brake ON: never closer than 2.0 m to the nearest point ahead, ends near {BRAKE['margin_m']:g} m (2.5 .. 3.5 m) or never moved",
+           len(d_on) > 0 and ((d_on.min() >= 2.0 and 2.5 <= d_on[-1] <= 3.5) or np.nanmax(m_on) < 0.1),
+           f"min {d_on.min():.2f} m, end {d_on[-1]:.2f} m" if len(d_on) else "no lidar distance")
+        ok("brake ON: moves less than with the brake OFF", np.nanmax(m_on) < np.nanmax(m_off) - 0.5,
+           f"ON {np.nanmax(m_on):.2f} m, OFF {np.nanmax(m_off):.2f} m")
         ok("brake OFF (to compare): moves towards it (> 0.5 m) or hits", np.nanmax(m_off) > 0.5 or c_off, f"{np.nanmax(m_off):.2f} m, crashed {c_off}")
     try:
         import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
@@ -139,7 +145,7 @@ try:
         ax[0].set_ylabel("moved towards obstacle, m"); ax[0].legend(); ax[0].grid(alpha=.3)
         ax[1].set_ylabel("gap to building, m" if gap else "lidar distance ahead, m"); ax[1].set_xlabel("time, s")
         ax[1].axhline(BRAKE["margin_m"], color="r", ls="--", lw=1); ax[1].grid(alpha=.3)
-        fig.suptitle(f"lidar brake, {MAP}"); fig.tight_layout(); fig.savefig(OUT + f"{MAP}_track.png", dpi=90)
+        fig.suptitle(f"lidar brake, {TAG}"); fig.tight_layout(); fig.savefig(OUT + f"{TAG}_track.png", dpi=90)
     except Exception as e:
         say("no plot:", e)
     tl.stop(); up(20)

@@ -172,6 +172,7 @@ def _brake_main(drone, BRAKE):
         # ---------------------------------------------------------------- panel
         def set_on(self, on):
             self.on = bool(on)
+            self.status = dict(dist=None, vmax=None, active=False)
             h = self.horn()
             if self.on and h is not None and not h.on:
                 h.set_sensors(True)                              # the brake needs the lidar
