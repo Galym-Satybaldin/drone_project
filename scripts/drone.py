@@ -496,11 +496,13 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             return forces, np.array([0.0, 0.0, float(np.sum(-self.spin * self.k * self.thrust))])
 
     class AirDrag:
-        """Body drag (grows with speed squared, at the centre of mass) + drag of the 4 spinning lift propellers."""
+        """Body drag (grows with speed squared, at the centre of mass) + drag of the 4 spinning lift propellers.
+        PAYLOADS (add_payload): each one has its own drag at its own position (a high mast also gives a pitch torque)."""
 
-        def __init__(self, motors, com):
+        def __init__(self, motors, com, extra=()):
             self.motors, self.com = motors, com
             self.cda = np.array(CFG["body_cda"], float)
+            self.extra = [(np.asarray(cda, float), np.asarray(pos, float)) for cda, pos in extra]   # (CdA xyz, position)
 
         def reset(self):
             pass
@@ -516,6 +518,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             forces += [(-k * c * s * flat, q) for c, s, q in zip(self.motors.across, stop, self.motors.pos)]
             k2 = 0.5 * CFG["air_density"] * CFG["prop_parking"]["parked_cda"] * float(np.linalg.norm(flat))
             forces += [(-k2 * s * flat, q) for s, q in zip(stop, self.motors.pos)]      # STAGE 4.6
+            for cda, q in self.extra:                                                   # PAYLOADS
+                v = v_body + np.cross(om, q - self.com)          # air speed at the payload
+                forces.append((-0.5 * CFG["air_density"] * cda * float(np.linalg.norm(v)) * v, q))
             return [(body, self.com)] + forces, np.zeros(3)
 
     class Pusher:
@@ -1708,6 +1713,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.swing_to = 0.0
             self.swing = 0.0
             self.bottom = 0.0
+            self.payloads = {}               # PAYLOADS: name -> mass, xyz, cda, inertia (see add_payload)
             self.reset()
 
         # ======================= ПОЛЁТ =======================
@@ -1772,10 +1778,11 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 # remove our own changes from an earlier run, so we start from the model's values
                 self.end_launch()
                 ses = st.GetSessionLayer().GetPrimAtPath(BASE)
-                for n in ("physics:mass", "physics:diagonalInertia"):
+                for n in ("physics:mass", "physics:diagonalInertia", "physics:centerOfMass", "physics:principalAxes"):
                     if ses and n in ses.properties:
                         ses.RemoveProperty(ses.properties[n])
                 self.fit_mass(st, base)
+                self.fit_payloads(st, base)
             inv, m_sum, com = M0.GetInverse(), 0.0, np.zeros(3)
             parts = []
             for p in Usd.PrimRange(base):
@@ -1794,8 +1801,9 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             if m_sum <= 0:
                 print("[DRONE] drone mass is zero")
                 return False
-            if abs(m_sum - CFG["mass"]) > 0.01:
-                print(f"[DRONE] mass is {m_sum:.2f} kg but the config says {CFG['mass']}. Press Stop and run again.")
+            want = CFG["mass"] + sum(p["mass"] for p in self.payloads.values())      # config mass + PAYLOADS
+            if abs(m_sum - want) > 0.01:
+                print(f"[DRONE] mass is {m_sum:.2f} kg but the config + payloads say {want:.2f}. Press Stop and run again.")
                 return False
             com = com / m_sum
             J = sum(I + m * ((c - com) @ (c - com) * np.eye(3) - np.outer(c - com, c - com)) for m, c, I in parts)
@@ -1812,7 +1820,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.motors = LiftMotors(pos, com, m_sum)
             self.pusher, self.servos = Pusher(), Servos()
             self.aero = Aero(self.servos, com)
-            self.models = [self.motors, AirDrag(self.motors, com), self.pusher, self.aero]
+            self.models = [self.motors, AirDrag(self.motors, com, [(p["cda"], p["xyz"]) for p in self.payloads.values()]),
+                           self.pusher, self.aero]
             self.trim = find_trim(self.models, self.aero, self.pusher, com, m_sum, CFG["cruise_speed"])
             # angle of attack sweep: stall speed and zero-lift angle of the whole wing
             sweep = np.radians(np.arange(-12, 20, 0.1))
@@ -1891,6 +1900,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 self.bottom = -0.25      # измерено заранее; во время полёта габариты неточны
             print(f"[DRONE] mass {m_sum:.2f} kg, center of mass {np.round(self.params['com'], 4)}, "
                   f"lowest point {self.bottom:.3f} m from body center")
+            for n, p in self.payloads.items():
+                print(f"[DRONE]   payload {n}: {p['mass']:.3f} kg at {np.round(p['xyz'], 3)} m, drag area {np.round(p['cda'], 4)} m2")
             return True
 
         def setup_plane(self, com, mass):
@@ -2008,6 +2019,64 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             if self.controllers:
                 self.ctrl = self.controllers["HOVER"]
                 self.reset()
+
+        # ======================= PAYLOADS (sensor horn, onboard computer, ...) =======================
+        def add_payload(self, name, mass, xyz, drag_area=0.0, inertia=(0.0, 0.0, 0.0), update=True):
+            """Adds a payload fixed to the body, or replaces the one with the same name. Used by modules
+            (for example modules/sensor_horn.py), so they never change drone.py.
+              name       any text
+              mass       kg
+              xyz        centre of mass of the payload in base_link axes (X nose, Y left, Z up), m
+              drag_area  drag coefficient x area, m2: (along the nose, sideways, up/down), or one number for all 3.
+                         It acts at xyz, so drag high above the centre of mass also pitches the nose up.
+              inertia    its own inertia (Ixx, Iyy, Izz) around its centre of mass, kg*m2. 0 = a small point mass
+              update     False = only store it (adding several parts: the last call with True applies them all)
+            The mass goes into base_link (session layer only, never saved), with the new total centre of mass and
+            inertia. Then prepare() runs again: controllers, cruise trim, stall and transition speeds use the new values.
+            Only while the simulation is stopped. Returns True if the drone is ready with it."""
+            if not omni.timeline.get_timeline_interface().is_stopped():
+                print(f"[DRONE] payload {name}: press Stop first")
+                return False
+            if mass < 0:
+                raise ValueError("payload mass must be 0 or more")
+            self.payloads[name] = dict(mass=float(mass), xyz=np.array(xyz, float),
+                                       cda=np.array(np.broadcast_to(np.asarray(drag_area, float), (3,))),
+                                       inertia=np.array(inertia, float))
+            return self.prepare() if update else True
+
+        def remove_payload(self, name):
+            """Takes a payload away again (only while stopped). Returns True if the drone is ready without it."""
+            if not omni.timeline.get_timeline_interface().is_stopped():
+                print(f"[DRONE] payload {name}: press Stop first")
+                return False
+            return self.payloads.pop(name, None) is None or self.prepare()
+
+        def fit_payloads(self, st, base):
+            """Adds the payloads to base_link (session layer only): mass, centre of mass, inertia and its axes."""
+            if not self.payloads:
+                return
+            api = UsdPhysics.MassAPI(base)
+            m0 = api.GetMassAttr().Get() or 0.0
+            c0 = api.GetCenterOfMassAttr().Get()
+            c0 = np.array(c0 if c0 is not None else (0.0, 0.0, 0.0), float)
+            d0, q0 = api.GetDiagonalInertiaAttr().Get(), api.GetPrincipalAxesAttr().Get()
+            q0 = Gf.Quatd(q0) if q0 is not None and q0.GetLength() > 0.5 else Gf.Quatd(1)
+            ax = np.array([Gf.Rotation(q0).TransformDir(Gf.Vec3d(*e)) for e in np.eye(3).tolist()])   # rows = axes
+            parts = [(m0, c0, ax.T @ np.diag([float(x) for x in d0 or (0, 0, 0)]) @ ax)]
+            parts += [(p["mass"], p["xyz"], np.diag(p["inertia"])) for p in self.payloads.values()]
+            m = sum(x[0] for x in parts)
+            c = sum(mi * ci for mi, ci, _ in parts) / m
+            J = sum(I + mi * ((ci - c) @ (ci - c) * np.eye(3) - np.outer(ci - c, ci - c)) for mi, ci, I in parts)
+            d, V = np.linalg.eigh(J)                 # principal inertia and axes (columns)
+            if np.linalg.det(V) < 0:
+                V[:, 2] *= -1
+            q = Gf.Matrix4d().SetRotate(Gf.Matrix3d(*V.T.flatten().tolist())).ExtractRotationQuat()
+            with Usd.EditContext(st, st.GetSessionLayer()):
+                api.GetMassAttr().Set(float(m))
+                api.CreateCenterOfMassAttr().Set(Gf.Vec3f(*c.tolist()))
+                api.CreateDiagonalInertiaAttr().Set(Gf.Vec3f(*d.tolist()))
+                api.CreatePrincipalAxesAttr().Set(Gf.Quatf(q))
+            print(f"[DRONE] payloads {', '.join(self.payloads)}: +{m - m0:.3f} kg in base_link (session layer)")
 
         @staticmethod
         def fit_mass(st, base):
