@@ -107,6 +107,21 @@ async def _check():
     os.makedirs(os.path.dirname(OUT_FILE), exist_ok=True)
     open(OUT_FILE, "w").write(json.dumps(r, indent=1, default=str) + "\n")
     print("[GUI_FPS] " + json.dumps(r, default=str), flush=True)
+    quit_without_saving(app)
+
+
+def quit_without_saving(app):
+    """Close Isaac Sim WITHOUT the "Would you like to save this stage?" dialog: the test only changed things
+    in memory (sensors, play), nothing should be saved. Only this test run is affected."""
+    import carb.settings
+    import omni.usd
+    s = carb.settings.get_settings()
+    s.set("/app/file/ignoreUnsavedOnExit", True)       # omni.kit.window.file: no save dialog on exit
+    s.set("/app/file/ignoreUnsavedStage", True)
+    try:
+        omni.usd.get_context().close_stage()             # discard the changes
+    except Exception as e:
+        print("[TEST] close_stage:", e)
     app.post_quit()
 
 

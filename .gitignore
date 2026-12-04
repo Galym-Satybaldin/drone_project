@@ -25,3 +25,4 @@ logs/sensor_horn/flight_tests/*/data/isaac_*.out
 assets/maps/*/_*_tmp.usda
 logs/zal2/ros2_*/
 logs/lidar_brake/*_rows.npy
+logs/lidar_brake/gui_fps.txt
