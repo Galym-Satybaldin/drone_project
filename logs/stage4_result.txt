@@ -2,19 +2,19 @@
 OK   REC label exists and is grey 'REC: starts with Play'
 OK   no log file yet
 == Play in HOVER for 5 s
-OK   one log file was made ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180807.csv']
-OK   REC label shows recording '[REC]    5.0 s   flight_20261202_180807.csv'
+OK   one log file was made ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192017.csv']
+OK   REC label shows recording '[REC]    5.0 s   flight_20261204_192017.csv'
 OK   Stop closes the file
   101 rows, time 0.00 .. 5.00 s
 OK   all columns are there
 OK   20 rows per second median step 0.0500 s
 OK   mode is HOVER, transition 0%
 OK   hover values make sense (height ~2 m, motors carry the weight) alt 2.00, thrust sum 142.2 N, weight 142.2 N
-OK   label says where the last log is 'REC: starts with Play   last: flight_20261202_180807.csv'
+OK   label says where the last log is 'REC: starts with Play   last: flight_20261204_192017.csv'
 == TRANSITION: take off, climb, transition to PLANE
 OK   button found: TRANSITION
-  flight 62.2 s sim time in 69 s real time, mode PLANE
-OK   a second, new file for the second Play ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180807.csv', '/home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812.csv']
+  flight 62.2 s sim time in 62 s real time, mode PLANE
+OK   a second, new file for the second Play ['/home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192017.csv', '/home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023.csv']
   1244 rows, modes seen ['PLANE', 'TRANSITION'], TRANSITION phases ['CLIMB', 'FADE', 'FORWARD']
 OK   log shows TRANSITION then PLANE
 OK   TRANSITION phases logged ['CLIMB', 'FADE', 'FORWARD']
@@ -22,15 +22,15 @@ OK   transition % goes from ~0 to 100 start max 0.0, end 100.0
 OK   plane values make sense {'airspeed_mps': '18.501', 'pusher_throttle_pct': '64.5', 'pusher_thrust_N': '10.08', 'altitude_m': '160.544', 'elevator_deg': '-0.56'}
 OK   no broken rows (all have the same number of fields)
 == speed: does logging slow the physics step?
-  physics step (all drone code) 0.906 ms, logging 0.3 us (no row) / 10.0 us (row) -> 3.5 us per step on average
+  physics step (all drone code) 0.783 ms, logging 0.2 us (no row) / 8.0 us (row) -> 2.8 us per step on average
 OK   logging costs less than 2% of the drone code and under 0.1 ms per step
 == plot_flight.py in a normal terminal (system python3, no Isaac Sim)
-  Log: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812.csv  (1244 rows, 62.1 s)
-  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812_altitude.png
-  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812_speed.png
-  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812_attitude.png
-  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812_motors.png
-  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261202_180812_mode.png
+  Log: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023.csv  (1244 rows, 62.1 s)
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023_altitude.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023_speed.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023_attitude.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023_motors.png
+  Saved: /home/aybergen/drone_project/logs/_test_stage4/flight_20261204_192023_mode.png
 OK   5 PNG graphs saved next to the CSV
 OK   close() removes everything
 
