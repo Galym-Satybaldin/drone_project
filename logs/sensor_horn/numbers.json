@@ -1,0 +1,330 @@
+{
+ "no_horn": {
+  "mass_kg": 14.5,
+  "com_m": [
+   -0.0383,
+   -0.0,
+   0.0409
+  ],
+  "inertia_diag": [
+   2.344,
+   1.359,
+   3.607
+  ],
+  "com_behind_quarter_chord_cm": 4.98,
+  "static_margin_pct": 6.85,
+  "stall_mps": 15.3,
+  "cl_max": 1.498,
+  "cruise_alpha_deg": 5.97,
+  "cruise_elevator_deg": -0.63,
+  "cruise_thrust_N": 12.09,
+  "cruise_throttle_pct": 66.7,
+  "lift_to_drag": 11.76,
+  "transition_blend_start_mps": 9.18,
+  "transition_full_plane_mps": 17.0,
+  "q_assist_mps": 16.0,
+  "hover_thrust_per_motor_N": [
+   31.94,
+   31.94,
+   39.18,
+   39.18
+  ],
+  "q_assist_margin_mps": 0.7,
+  "q_assist_over_stall": 1.046
+ },
+ "with_horn": {
+  "mass_kg": 15.115,
+  "com_m": [
+   -0.0274,
+   -0.0,
+   0.0482
+  ],
+  "inertia_diag": [
+   2.366,
+   1.424,
+   3.649
+  ],
+  "com_behind_quarter_chord_cm": 3.9,
+  "static_margin_pct": 10.14,
+  "stall_mps": 15.62,
+  "cl_max": 1.498,
+  "cruise_alpha_deg": 6.52,
+  "cruise_elevator_deg": -2.87,
+  "cruise_thrust_N": 14.96,
+  "cruise_throttle_pct": 70.8,
+  "lift_to_drag": 9.91,
+  "transition_blend_start_mps": 9.37,
+  "transition_full_plane_mps": 17.0,
+  "q_assist_mps": 16.0,
+  "hover_thrust_per_motor_N": [
+   34.37,
+   34.37,
+   39.77,
+   39.77
+  ],
+  "q_assist_margin_mps": 0.38,
+  "q_assist_over_stall": 1.024
+ },
+ "fps": {
+  "off": 60.0,
+  "on_hover": 49.6,
+  "on_plane": 49.6,
+  "off_again_plane": 59.9
+ },
+ "ros2_hover": {
+  "/livox/lidar": {
+   "messages": 99,
+   "rate_hz": 8.28,
+   "sim_rate_hz": 10.0,
+   "stamp_gaps_s": {
+    "0.1": 98
+   }
+  },
+  "/insta360/front/image_raw": {
+   "messages": 49,
+   "rate_hz": 4.15,
+   "sim_rate_hz": 5.0,
+   "stamp_gaps_s": {
+    "0.2": 48
+   }
+  },
+  "/insta360/back/image_raw": {
+   "messages": 49,
+   "rate_hz": 4.14,
+   "sim_rate_hz": 5.0,
+   "stamp_gaps_s": {
+    "0.2": 48
+   }
+  },
+  "/tf": {
+   "messages": 594,
+   "rate_hz": 49.72
+  },
+  "/clock": {
+   "messages": 595,
+   "rate_hz": 49.71
+  },
+  "lidar_frame": "livox_frame",
+  "lidar_points_per_message": {
+   "median": 106.0,
+   "min": 72,
+   "max": 138
+  },
+  "lidar_fields": [
+   [
+    "x",
+    0,
+    7
+   ],
+   [
+    "y",
+    4,
+    7
+   ],
+   [
+    "z",
+    8,
+    7
+   ]
+  ],
+  "images": {
+   "front": [
+    960,
+    960,
+    "rgb8",
+    "insta360_front"
+   ],
+   "back": [
+    960,
+    960,
+    "rgb8",
+    "insta360_back"
+   ]
+  },
+  "tf_pairs": [
+   [
+    "base_link",
+    "aileron_left"
+   ],
+   [
+    "base_link",
+    "aileron_right"
+   ],
+   [
+    "base_link",
+    "elevator"
+   ],
+   [
+    "base_link",
+    "insta360_back"
+   ],
+   [
+    "base_link",
+    "insta360_front"
+   ],
+   [
+    "base_link",
+    "livox_frame"
+   ],
+   [
+    "base_link",
+    "prop_front_left"
+   ],
+   [
+    "base_link",
+    "prop_front_right"
+   ],
+   [
+    "base_link",
+    "prop_pusher"
+   ],
+   [
+    "base_link",
+    "prop_rear_left"
+   ],
+   [
+    "base_link",
+    "prop_rear_right"
+   ],
+   [
+    "base_link",
+    "rudder"
+   ],
+   [
+    "world",
+    "base_link"
+   ]
+  ]
+ },
+ "points_per_scan_hover": {
+  "upright": 106.0,
+  "tilted": 3605.0,
+  "upside_down": 7040.5
+ },
+ "ros2_plane": {
+  "/livox/lidar": {
+   "messages": 82,
+   "rate_hz": 8.23,
+   "sim_rate_hz": 10.0,
+   "stamp_gaps_s": {
+    "0.1": 81
+   }
+  },
+  "/insta360/front/image_raw": {
+   "messages": 41,
+   "rate_hz": 4.12,
+   "sim_rate_hz": 5.0,
+   "stamp_gaps_s": {
+    "0.2": 40
+   }
+  },
+  "/insta360/back/image_raw": {
+   "messages": 41,
+   "rate_hz": 4.12,
+   "sim_rate_hz": 5.0,
+   "stamp_gaps_s": {
+    "0.2": 40
+   }
+  },
+  "/tf": {
+   "messages": 492,
+   "rate_hz": 49.41
+  },
+  "/clock": {
+   "messages": 493,
+   "rate_hz": 49.42
+  },
+  "lidar_frame": "livox_frame",
+  "lidar_points_per_message": {
+   "median": 69.5,
+   "min": 45,
+   "max": 98
+  },
+  "lidar_fields": [
+   [
+    "x",
+    0,
+    7
+   ],
+   [
+    "y",
+    4,
+    7
+   ],
+   [
+    "z",
+    8,
+    7
+   ]
+  ],
+  "images": {
+   "front": [
+    960,
+    960,
+    "rgb8",
+    "insta360_front"
+   ],
+   "back": [
+    960,
+    960,
+    "rgb8",
+    "insta360_back"
+   ]
+  },
+  "tf_pairs": [
+   [
+    "base_link",
+    "aileron_left"
+   ],
+   [
+    "base_link",
+    "aileron_right"
+   ],
+   [
+    "base_link",
+    "elevator"
+   ],
+   [
+    "base_link",
+    "insta360_back"
+   ],
+   [
+    "base_link",
+    "insta360_front"
+   ],
+   [
+    "base_link",
+    "livox_frame"
+   ],
+   [
+    "base_link",
+    "prop_front_left"
+   ],
+   [
+    "base_link",
+    "prop_front_right"
+   ],
+   [
+    "base_link",
+    "prop_pusher"
+   ],
+   [
+    "base_link",
+    "prop_rear_left"
+   ],
+   [
+    "base_link",
+    "prop_rear_right"
+   ],
+   [
+    "base_link",
+    "rudder"
+   ],
+   [
+    "world",
+    "base_link"
+   ]
+  ]
+ },
+ "points_per_scan_plane_upright": 69.5
+}

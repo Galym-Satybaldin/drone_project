@@ -1,0 +1,53 @@
+== 1. drone without the horn
+  no_horn: {"mass_kg": 14.5, "com_m": [-0.0383, -0.0, 0.0409], "inertia_diag": [2.344, 1.359, 3.607], "com_behind_quarter_chord_cm": 4.98, "static_margin_pct": 6.85, "stall_mps": 15.3, "cl_max": 1.498, "cruise_alpha_deg": 5.97, "cruise_elevator_deg": -0.63, "cruise_thrust_N": 12.09, "cruise_throttle_pct": 66.7, "lift_to_drag": 11.76, "transition_blend_start_mps": 9.18, "transition_full_plane_mps": 17.0, "q_assist_mps": 16.0, "hover_thrust_per_motor_N": [31.94, 31.94, 39.18, 39.18], "q_assist_margin_mps": 0.7, "q_assist_over_stall": 1.046}
+OK   drone ready without horn 
+== 2. load the sensor horn (sensors OFF)
+  with_horn: {"mass_kg": 15.115, "com_m": [-0.0274, -0.0, 0.0482], "inertia_diag": [2.366, 1.424, 3.649], "com_behind_quarter_chord_cm": 3.9, "static_margin_pct": 10.14, "stall_mps": 15.62, "cl_max": 1.498, "cruise_alpha_deg": 6.52, "cruise_elevator_deg": -2.87, "cruise_thrust_N": 14.96, "cruise_throttle_pct": 70.8, "lift_to_drag": 9.91, "transition_blend_start_mps": 9.37, "transition_full_plane_mps": 17.0, "q_assist_mps": 16.0, "hover_thrust_per_motor_N": [34.37, 34.37, 39.77, 39.77], "q_assist_margin_mps": 0.38, "q_assist_over_stall": 1.024}
+  horn parts: sensor_horn_mast 0.150 kg at [0.222, 0.0, 0.164] drag [0.0024, 0.0024, 0.0005] m2; sensor_horn_lidar 0.265 kg at [0.25, 0.0, 0.174] drag [0.0031, 0.0031, 0.0033] m2; sensor_horn_camera 0.200 kg at [0.205, 0.0, 0.323] drag [0.0058, 0.0048, 0.0017] m2
+OK   horn mass 0.615 kg (mast 0.15 + lidar 0.265 + camera 0.20) 0.615
+OK   drone total mass = 14.5 + horn 15.115
+OK   centre of mass = weighted mean of drone + horn parts [-0.0274, -0.0, 0.0482] vs [-0.0274, 0.0, 0.0482]
+OK   centre of mass moves forward and up 
+OK   stall speed goes up a little (more mass), by sqrt(m ratio) 15.3 -> 15.62 m/s
+OK   Q-assist 16 m/s still above the new stall speed margin 0.38 m/s, Q-assist / stall = 1.024
+OK   still stable (static margin > 0) 10.14
+OK   cruise needs more thrust (horn drag + weight) 12.09 -> 14.96 N
+OK   horn is on the session layer only (never saved into the scene) 
+OK   Mid-360 lidar prim is there (OmniLidar, petal pattern 10 Hz, 20,000 rays per 0.1 s) 
+OK   sensors OFF at start: no render products 
+== 3. Play, hover: viewport speed with sensors OFF, then ON
+  sensors OFF: 60.0 frames per second (headless, viewport rendering), height 1.9999990463256836
+OK   sensors ON: 3 render products (lidar + 2 lenses) 3
+  sensors ON:  49.6 frames per second (83% of OFF)
+  ROS 2 (hover): {"/livox/lidar": {"messages": 99, "rate_hz": 8.28, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 98}}, "/insta360/front/image_raw": {"messages": 49, "rate_hz": 4.15, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 48}}, "/insta360/back/image_raw": {"messages": 49, "rate_hz": 4.14, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 48}}, "/tf": {"messages": 594, "rate_hz": 49.72}, "/clock": {"messages": 595, "rate_hz": 49.71}, "lidar_frame": "livox_frame", "lidar_points_per_message": {"median": 106.0, "min": 72, "max": 138}, "lidar_fields": [["x", 0, 7], ["y", 4, 7], ["z", 8, 7]], "images": {"front": [960, 960, "rgb8", "insta360_front"], "back": [960, 960, "rgb8", "insta360_back"]}, "tf_pairs": [["base_link", "aileron_left"], ["base_link", "aileron_right"], ["base_link", "elevator"], ["base_link", "insta360_back"], ["base_link", "insta360_front"], ["base_link", "livox_frame"], ["base_link", "prop_front_left"], ["base_link", "prop_front_right"], ["base_link", "prop_pusher"], ["base_link", "prop_rear_left"], ["base_link", "prop_rear_right"], ["base_link", "rudder"], ["world", "base_link"]]}
+OK   /livox/lidar: 10 Hz in simulation time {'messages': 99, 'rate_hz': 8.28, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 98}}
+OK   lidar frame is livox_frame livox_frame
+OK   lidar fields x y z (float32) [['x', 0, 7], ['y', 4, 7], ['z', 8, 7]]
+OK   /insta360/front/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 49, 'rate_hz': 4.15, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 48}}
+OK   /insta360/back/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 49, 'rate_hz': 4.14, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 48}}
+OK   /tf has world->base_link and base_link->sensors [['base_link', 'aileron_left'], ['base_link', 'aileron_right'], ['base_link', 'elevator'], ['base_link', 'insta360_back'], ['base_link', 'insta360_front'], ['base_link', 'livox_frame'], ['base_link', 'prop_front_left'], ['base_link', 'prop_front_right'], ['base_link', 'prop_pusher'], ['base_link', 'prop_rear_left'], ['base_link', 'prop_rear_right'], ['base_link', 'rudder'], ['world', 'base_link']]
+OK   /clock arrives {'messages': 595, 'rate_hz': 49.71}
+  points per scan for each lidar mount (hover at 2 m; the city ground is the only thing near)
+  {"upright": 106.0, "tilted": 3605.0, "upside_down": 7040.5}
+OK   upright on top: a few points (ground ring 18-20 m away at -7 deg + own wing/props) 106.0
+OK   upside down: sees the ground below (thousands of points per scan) 7040.5
+OK   tilted: more ground than upright 3605.0
+OK   hover still steady with sensors ON height 2.00 -> 2.00 m
+== 4. TRANSITION to plane flight with sensors ON
+OK   reached PLANE with sensors ON PLANE
+  plane: 49.6 frames per second, airspeed 18.0 m/s, height 161 m
+  ROS 2 (plane): {"/livox/lidar": {"messages": 82, "rate_hz": 8.23, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 81}}, "/insta360/front/image_raw": {"messages": 41, "rate_hz": 4.12, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 40}}, "lidar_points_per_message": {"median": 69.5, "min": 45, "max": 98}}
+OK   lidar still 10 Hz (simulation time) in plane flight {'messages': 82, 'rate_hz': 8.23, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 81}}
+== 5. lidar mount drop-down
+OK   mount tilted (0.0, 30.0, 0.0)
+OK   mount upside_down (180.0, 0.0, 0.0)
+OK   mount upright (0.0, 0.0, 0.0)
+== 6. sensors OFF again
+OK   sensors OFF: render products and ROS graph removed 
+  plane, sensors OFF again: 59.9 frames per second
+== 7. pictures
+  ros2_hover: cloud 83 points, x -21.6..20.3, z -2.2..-0.0 m
+  ros2_hover_tilted: cloud 3597 points, x -9.0..53.7, z -7.7..28.5 m
+  ros2_hover_upside_down: cloud 7027 points, x -20.3..17.7, z 0.0..2.2 m
+  ros2_plane: cloud 89 points, x -1.2..-0.2, z -0.1..0.0 m
+RESULT: ALL PASSED

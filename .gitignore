@@ -13,3 +13,6 @@ sensor_data/
 logs/plane_audit/before/data/frames_*.csv
 logs/plane_audit/before/data/isaac_*.out
 logs/missions/*_frames.csv
+
+# Sensor horn test: raw ROS 2 data (big). The pictures, numbers.json and result.txt are kept
+logs/sensor_horn/ros2_*/
