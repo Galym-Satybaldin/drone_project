@@ -35,6 +35,6 @@ if [ "$WHAT" = "lanes" ] || [ "$WHAT" = "all" ]; then
     wait
 fi
 if [ "$WHAT" = "audit" ] || [ "$WHAT" = "all" ]; then
-    for m in none off on; do run audit $m 23; done
+    for m in ${AUDIT_MODES:-none off on}; do run audit $m 23; done
 fi
 echo "ALL RUNS DONE"
