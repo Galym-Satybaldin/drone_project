@@ -232,6 +232,8 @@ def _horn_main(drone, HORN):
             with Usd.EditContext(st, st.GetSessionLayer()):
                 UsdGeom.Xformable(st.GetPrimAtPath(ROOT + "/lidar_mount")).GetOrderedXformOps()[1].Set(
                     Gf.Vec3f(*lidar_rotation(mount)))
+            if self.on:
+                self.set_sensor_tfs()                            # the lidar frame turned with the mount
             print(f"[HORN] lidar mount: {mount}")
 
         # ---------------------------------------------------------------- mass and drag
@@ -330,11 +332,44 @@ def _horn_main(drone, HORN):
                   (". ROS 2: /livox/lidar, /insta360/front/image_raw, /insta360/back/image_raw, /tf, /clock" if ros
                    else ". ROS 2 off"))
 
+        def sensor_tfs(self):
+            """base_link -> livox_frame, insta360_front, insta360_back: fixed poses, computed here from the scene.
+            Lenses get the ROS camera (optical) frame: z along the view, x right, y down, exactly as Isaac Sim's
+            own TF node does for a USD camera (180 deg about x on top of the USD camera axes)."""
+            st = self.stage
+            xc = UsdGeom.XformCache(Usd.TimeCode.Default())
+            base_inv = xc.GetLocalToWorldTransform(st.GetPrimAtPath(BASE)).GetInverse()
+            rx180 = Gf.Matrix4d(1, 0, 0, 0, 0, -1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1)
+            frames, trans, quats = [], [], []
+            for path, frame, camera in [(self.lidar_path, "livox_frame", False)] + \
+                                        [(p, f, True) for p, (_, f) in self.lenses.items()]:
+                M = xc.GetLocalToWorldTransform(st.GetPrimAtPath(path)) * base_inv     # sensor -> base_link
+                if camera:
+                    M = rx180 * M
+                M = M.RemoveScaleShear()
+                q = M.ExtractRotationQuat().GetNormalized()
+                frames.append(frame)
+                trans.append(list(M.ExtractTranslation()))
+                quats.append(list(q.GetImaginary()) + [q.GetReal()])              # x, y, z, w
+            return frames, trans, quats
+
+        def set_sensor_tfs(self):
+            import omni.graph.core as og
+            if not self.stage.GetPrimAtPath(GRAPH):
+                return
+            frames, trans, quats = self.sensor_tfs()
+            og.Controller.attribute(GRAPH + "/tf_sensors.inputs:parentFrames").set(["base_link"] * len(frames))
+            og.Controller.attribute(GRAPH + "/tf_sensors.inputs:childFrames").set(frames)
+            og.Controller.attribute(GRAPH + "/tf_sensors.inputs:translations").set(trans)
+            og.Controller.attribute(GRAPH + "/tf_sensors.inputs:orientations").set(quats)
+
         def build_tf_graph(self):
+            # /tf: world -> base_link (the drone, from physics) and base_link -> sensors (fixed, given as numbers).
+            # Not "parent /World" and not the sensor prims as targets: they are no physics bodies, and Isaac Sim's
+            # TF node then printed "[PoseTree] ... getObjectType eInvalid" every frame for each of them.
+            # A blank parent = the stage world, frame name "world" (same coordinates as the drone's own position).
             import omni.graph.core as og
             st = self.stage
-            with Usd.EditContext(st, st.GetSessionLayer()):
-                st.GetPrimAtPath("/World").CreateAttribute("isaac:nameOverride", Sdf.ValueTypeNames.String).Set("world")
             keys = og.Controller.Keys
             with Usd.EditContext(st, st.GetSessionLayer()):     # never saved into the scene
               og.Controller.edit(
@@ -350,10 +385,8 @@ def _horn_main(drone, HORN):
                                [(f"time.outputs:simulationTime", f"{n}.inputs:timeStamp") for n in ("clock", "tf_body", "tf_sensors")] +
                                [(f"context.outputs:context", f"{n}.inputs:context") for n in ("clock", "tf_body", "tf_sensors")],
                  keys.SET_VALUES: [
-                    ("tf_body.inputs:parentPrim", [Sdf.Path("/World")]),
-                    ("tf_body.inputs:targetPrims", [Sdf.Path(BASE)]),
-                    ("tf_sensors.inputs:parentPrim", [Sdf.Path(BASE)]),
-                    ("tf_sensors.inputs:targetPrims", [Sdf.Path(self.lidar_path)] + [Sdf.Path(p) for p in self.lenses])]})
+                    ("tf_body.inputs:targetPrims", [Sdf.Path(BASE)])]})
+            self.set_sensor_tfs()
 
         def stop_sensors(self):
             self.on = False

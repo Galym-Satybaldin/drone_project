@@ -16,38 +16,38 @@ OK   horn is on the session layer only (never saved into the scene)
 OK   Mid-360 lidar prim is there (OmniLidar, petal pattern 10 Hz, 20,000 rays per 0.1 s) 
 OK   sensors OFF at start: no render products 
 == 3. Play, hover: viewport speed with sensors OFF, then ON
-  sensors OFF: 60.0 frames per second (headless, viewport rendering), height 1.9999990463256836
+  sensors OFF: 59.2 frames per second (headless, viewport rendering), height 1.9999990463256836
 OK   sensors ON: 3 render products (lidar + 2 lenses) 3
-  sensors ON:  49.6 frames per second (83% of OFF)
-  ROS 2 (hover): {"/livox/lidar": {"messages": 99, "rate_hz": 8.28, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 98}}, "/insta360/front/image_raw": {"messages": 49, "rate_hz": 4.15, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 48}}, "/insta360/back/image_raw": {"messages": 49, "rate_hz": 4.14, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 48}}, "/tf": {"messages": 594, "rate_hz": 49.72}, "/clock": {"messages": 595, "rate_hz": 49.71}, "lidar_frame": "livox_frame", "lidar_points_per_message": {"median": 106.0, "min": 72, "max": 138}, "lidar_fields": [["x", 0, 7], ["y", 4, 7], ["z", 8, 7]], "images": {"front": [960, 960, "rgb8", "insta360_front"], "back": [960, 960, "rgb8", "insta360_back"]}, "tf_pairs": [["base_link", "aileron_left"], ["base_link", "aileron_right"], ["base_link", "elevator"], ["base_link", "insta360_back"], ["base_link", "insta360_front"], ["base_link", "livox_frame"], ["base_link", "prop_front_left"], ["base_link", "prop_front_right"], ["base_link", "prop_pusher"], ["base_link", "prop_rear_left"], ["base_link", "prop_rear_right"], ["base_link", "rudder"], ["world", "base_link"]]}
-OK   /livox/lidar: 10 Hz in simulation time {'messages': 99, 'rate_hz': 8.28, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 98}}
+  sensors ON:  45.0 frames per second (76% of OFF)
+  ROS 2 (hover): {"/livox/lidar": {"messages": 90, "rate_hz": 7.53, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 89}}, "/insta360/front/image_raw": {"messages": 45, "rate_hz": 3.82, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 44}}, "/insta360/back/image_raw": {"messages": 45, "rate_hz": 3.82, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 44}}, "/tf": {"messages": 539, "rate_hz": 45.1}, "/clock": {"messages": 540, "rate_hz": 45.1}, "lidar_frame": "livox_frame", "lidar_points_per_message": {"median": 107.0, "min": 80, "max": 140}, "lidar_fields": [["x", 0, 7], ["y", 4, 7], ["z", 8, 7]], "images": {"front": [960, 960, "rgb8", "insta360_front"], "back": [960, 960, "rgb8", "insta360_back"]}, "tf_pairs": [["base_link", "aileron_left"], ["base_link", "aileron_right"], ["base_link", "elevator"], ["base_link", "insta360_back"], ["base_link", "insta360_front"], ["base_link", "livox_frame"], ["base_link", "prop_front_left"], ["base_link", "prop_front_right"], ["base_link", "prop_pusher"], ["base_link", "prop_rear_left"], ["base_link", "prop_rear_right"], ["base_link", "rudder"], ["world", "base_link"]], "tf_last": {"base_link->livox_frame": {"xyz": [0.25, 0.0, 0.19099999999999984], "xyzw": [0.0, 0.0, 0.0, 1.0], "stamp": 25.2}, "base_link->insta360_front": {"xyz": [0.22209999999999752, 0.0, 0.3639999999999999], "xyzw": [0.5, -0.5, 0.5, -0.5], "stamp": 25.2}, "base_link->insta360_back": {"xyz": [0.18789999999999907, 0.0, 0.3639999999999999], "xyzw": [-0.5, -0.5, 0.5, 0.5], "stamp": 25.2}, "world->base_link": {"xyz": [-88.88871002197266, 5.380792140960693, 1.9999998807907104], "xyzw": [-2.9041548259556293e-05, 4.951143637299538e-07, -8.940696716308594e-08, 1.0], "stamp": 25.2}, "base_link->prop_front_left": {"xyz": [0.3761518597602844, 0.41984450817108154, 0.10169204324483871], "xyzw": [-1.5421946386595664e-08, 9.226641850546002e-08, 0.7911003232002258, 0.6116863489151001], "stamp": 25.2}, "base_link->prop_front_right": {"xyz": [0.3761596381664276, -0.41984236240386963, 0.10160798579454422], "xyzw": [-6.689348452937338e-08, 2.9796865419484675e-08, -0.7956103682518005, 0.6058085560798645], "stamp": 25.2}, "base_link->prop_rear_left": {"xyz": [-0.3761598467826843, 0.42030975222587585, 0.10195787996053696], "xyzw": [3.876423804172191e-08, -1.808057277230546e-07, -0.8385208249092102, 0.5448693633079529], "stamp": 25.2}, "base_link->prop_rear_right": {"xyz": [-0.3761596977710724, -0.42031267285346985, 0.10187400132417679], "xyzw": [-3.186702457469437e-08, 1.1487827578093857e-07, 0.8436356782913208, 0.5369160175323486], "stamp": 25.2}, "base_link->prop_pusher": {"xyz": [-0.9117660522460938, -0.0018736562924459577, 2.996222576712171e-07], "xyzw": [-0.8300700187683105, -4.132513822696637e-06, -0.010096835903823376, 0.5575677752494812], "stamp": 25.2}, "base_link->aileron_left": {"xyz": [-0.11623407155275345, 0.920857846736908, 0.08257516473531723], "xyzw": [2.841597051883582e-06, -0.00019416178110986948, -5.637358579946294e-09, 0.9999999403953552], "stamp": 25.2}, "base_link->aileron_right": {"xyz": [-0.11622611433267593, -0.9208551049232483, 0.0825750082731247], "xyzw": [-2.981030775117688e-06, -0.00020372087601572275, 5.3686790124629624e-08, 0.9999999403953552], "stamp": 25.2}, "base_link->rudder": {"xyz": [-0.7960814237594604, -0.001852874644100666, -0.11935693025588989], "xyzw": [1.4086234401133879e-08, -3.3179663461169184e-08, 4.470252790156337e-08, 1.0], "stamp": 25.2}, "base_link->elevator": {"xyz": [-0.7906419038772583, -2.7708001653081737e-06, 0.13557486236095428], "xyzw": [1.0489701329774448e-09, -5.43069327250123e-05, -3.1379492781979934e-08, 0.9999998807907104], "stamp": 25.2}}}
+OK   /livox/lidar: 10 Hz in simulation time {'messages': 90, 'rate_hz': 7.53, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 89}}
 OK   lidar frame is livox_frame livox_frame
 OK   lidar fields x y z (float32) [['x', 0, 7], ['y', 4, 7], ['z', 8, 7]]
-OK   /insta360/front/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 49, 'rate_hz': 4.15, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 48}}
-OK   /insta360/back/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 49, 'rate_hz': 4.14, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 48}}
+OK   /insta360/front/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 45, 'rate_hz': 3.82, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 44}}
+OK   /insta360/back/image_raw: 960 px rgb8, about 5 Hz in simulation time {'messages': 45, 'rate_hz': 3.82, 'sim_rate_hz': 5.0, 'stamp_gaps_s': {'0.2': 44}}
 OK   /tf has world->base_link and base_link->sensors [['base_link', 'aileron_left'], ['base_link', 'aileron_right'], ['base_link', 'elevator'], ['base_link', 'insta360_back'], ['base_link', 'insta360_front'], ['base_link', 'livox_frame'], ['base_link', 'prop_front_left'], ['base_link', 'prop_front_right'], ['base_link', 'prop_pusher'], ['base_link', 'prop_rear_left'], ['base_link', 'prop_rear_right'], ['base_link', 'rudder'], ['world', 'base_link']]
-OK   /clock arrives {'messages': 595, 'rate_hz': 49.71}
+OK   /clock arrives {'messages': 540, 'rate_hz': 45.1}
   points per scan for each lidar mount (hover at 2 m; the city ground is the only thing near)
-  {"upright": 106.0, "tilted": 3605.0, "upside_down": 7040.5}
-OK   upright on top: a few points (ground ring 18-20 m away at -7 deg + own wing/props) 106.0
-OK   upside down: sees the ground below (thousands of points per scan) 7040.5
-OK   tilted: more ground than upright 3605.0
+  {"upright": 107.0, "tilted": 3613.0, "upside_down": 7035.5}
+OK   upright on top: a few points (ground ring 18-20 m away at -7 deg + own wing/props) 107.0
+OK   upside down: sees the ground below (thousands of points per scan) 7035.5
+OK   tilted: more ground than upright 3613.0
 OK   hover still steady with sensors ON height 2.00 -> 2.00 m
 == 4. TRANSITION to plane flight with sensors ON
 OK   reached PLANE with sensors ON PLANE
-  plane: 49.6 frames per second, airspeed 18.0 m/s, height 161 m
-  ROS 2 (plane): {"/livox/lidar": {"messages": 82, "rate_hz": 8.23, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 81}}, "/insta360/front/image_raw": {"messages": 41, "rate_hz": 4.12, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 40}}, "lidar_points_per_message": {"median": 69.5, "min": 45, "max": 98}}
-OK   lidar still 10 Hz (simulation time) in plane flight {'messages': 82, 'rate_hz': 8.23, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 81}}
+  plane: 43.5 frames per second, airspeed 18.0 m/s, height 161 m
+  ROS 2 (plane): {"/livox/lidar": {"messages": 73, "rate_hz": 7.23, "sim_rate_hz": 10.0, "stamp_gaps_s": {"0.1": 72}}, "/insta360/front/image_raw": {"messages": 36, "rate_hz": 3.63, "sim_rate_hz": 5.0, "stamp_gaps_s": {"0.2": 35}}, "lidar_points_per_message": {"median": 69.0, "min": 46, "max": 92}}
+OK   lidar still 10 Hz (simulation time) in plane flight {'messages': 73, 'rate_hz': 7.23, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 72}}
 == 5. lidar mount drop-down
 OK   mount tilted (0.0, 30.0, 0.0)
 OK   mount upside_down (180.0, 0.0, 0.0)
 OK   mount upright (0.0, 0.0, 0.0)
 == 6. sensors OFF again
 OK   sensors OFF: render products and ROS graph removed 
-  plane, sensors OFF again: 59.9 frames per second
+  plane, sensors OFF again: 57.6 frames per second
 == 7. pictures
-  ros2_hover: cloud 83 points, x -21.6..20.3, z -2.2..-0.0 m
-  ros2_hover_tilted: cloud 3597 points, x -9.0..53.7, z -7.7..28.5 m
-  ros2_hover_upside_down: cloud 7027 points, x -20.3..17.7, z 0.0..2.2 m
-  ros2_plane: cloud 89 points, x -1.2..-0.2, z -0.1..0.0 m
+  ros2_hover: cloud 105 points, x -11.9..16.6, z -2.2..-0.0 m
+  ros2_hover_tilted: cloud 3593 points, x -3.1..53.0, z -4.3..28.1 m
+  ros2_hover_upside_down: cloud 7064 points, x -20.6..16.4, z -0.1..2.2 m
+  ros2_plane: cloud 83 points, x -1.2..-0.2, z -0.1..0.0 m
 RESULT: ALL PASSED

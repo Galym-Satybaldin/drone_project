@@ -1,6 +1,6 @@
 """Listens to the sensor horn topics from OUTSIDE Isaac Sim (system ROS 2 Jazzy), like RViz would.
 Run:  source /opt/ros/jazzy/setup.bash && python3 scripts/ros2_horn_check.py [seconds] [output folder]
-Prints the rate of each topic (wall clock, and simulation time from the message stamps), the points per lidar scan, the frames in /tf, and saves the last lidar scan
+Prints the rate of each topic (wall clock, and simulation time from the message stamps), the points per lidar scan, the frames in /tf (and the last transform of each pair), and saves the last lidar scan
 (cloud.npy, x y z in livox_frame) and the last front / back image (front.npy, back.npy) into the output folder.
 """
 import json
@@ -60,6 +60,9 @@ def on_tf(m):
     seen("/tf")
     for t in m.transforms:
         info["tf_pairs"].add((t.header.frame_id, t.child_frame_id))
+        a, q = t.transform.translation, t.transform.rotation
+        info.setdefault("tf_last", {})[f"{t.header.frame_id}->{t.child_frame_id}"] = \
+            dict(xyz=[a.x, a.y, a.z], xyzw=[q.x, q.y, q.z, q.w], stamp=t.header.stamp.sec + 1e-9 * t.header.stamp.nanosec)
 
 
 qos = QoSProfile(depth=10, reliability=ReliabilityPolicy.BEST_EFFORT)
@@ -89,6 +92,7 @@ result["lidar_points_per_message"] = {"median": float(np.median(info["points"]))
 result["lidar_fields"] = info.get("fields")
 result["images"] = info["image"]
 result["tf_pairs"] = sorted(info["tf_pairs"])
+result["tf_last"] = info.get("tf_last", {})        # the last transform of each pair: translation, quaternion x y z w
 for k in ("cloud", "front", "back"):
     if k in info:
         np.save(os.path.join(OUT, k + ".npy"), info[k])

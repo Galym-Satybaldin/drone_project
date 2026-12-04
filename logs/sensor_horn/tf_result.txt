@@ -1,0 +1,29 @@
+tf pairs: [['base_link', 'aileron_left'], ['base_link', 'aileron_right'], ['base_link', 'elevator'], ['base_link', 'insta360_back'], ['base_link', 'insta360_front'], ['base_link', 'livox_frame'], ['base_link', 'prop_front_left'], ['base_link', 'prop_front_right'], ['base_link', 'prop_pusher'], ['base_link', 'prop_rear_left'], ['base_link', 'prop_rear_right'], ['base_link', 'rudder'], ['world', 'base_link']]
+  world->base_link: xyz [-88.8877, 5.3806, 2.0]  quat xyzw [-0.0, -0.0, -0.0, 1.0]
+  base_link->prop_front_left: xyz [0.3762, 0.4198, 0.1017]  quat xyzw [-0.0, 0.0, 0.6657, 0.7462]
+  base_link->prop_front_right: xyz [0.3762, -0.4198, 0.1016]  quat xyzw [-0.0, 0.0, -0.6669, 0.7451]
+  base_link->prop_rear_left: xyz [-0.3762, 0.4203, 0.102]  quat xyzw [0.0, -0.0, -0.9384, 0.3457]
+  base_link->prop_rear_right: xyz [-0.3762, -0.4203, 0.1019]  quat xyzw [-0.0, 0.0, 0.9391, 0.3437]
+  base_link->prop_pusher: xyz [-0.9118, -0.0019, -0.0]  quat xyzw [0.9126, 0.0, 0.0111, 0.4086]
+  base_link->aileron_left: xyz [-0.1162, 0.9209, 0.0826]  quat xyzw [0.0, -0.0002, 0.0, 1.0]
+  base_link->aileron_right: xyz [-0.1162, -0.9209, 0.0826]  quat xyzw [-0.0, -0.0002, -0.0, 1.0]
+  base_link->rudder: xyz [-0.7961, -0.0019, -0.1194]  quat xyzw [0.0, -0.0, 0.0, 1.0]
+  base_link->elevator: xyz [-0.7906, -0.0, 0.1356]  quat xyzw [0.0, -0.0001, -0.0, 1.0]
+  base_link->livox_frame: xyz [0.25, 0.0, 0.191]  quat xyzw [0.0, 0.0, 0.0, 1.0]
+  base_link->insta360_front: xyz [0.2221, 0.0, 0.364]  quat xyzw [0.5, -0.5, 0.5, -0.5]
+  base_link->insta360_back: xyz [0.1879, 0.0, 0.364]  quat xyzw [-0.5, -0.5, 0.5, 0.5]
+OK   all 4 frames on /tf ['base_link->aileron_left', 'base_link->aileron_right', 'base_link->elevator', 'base_link->insta360_back', 'base_link->insta360_front', 'base_link->livox_frame', 'base_link->prop_front_left', 'base_link->prop_front_right', 'base_link->prop_pusher', 'base_link->prop_rear_left', 'base_link->prop_rear_right', 'base_link->rudder', 'world->base_link']
+OK   world->base_link = the drone's position (within 5 cm) 0.0 cm, drone at [-88.888, 5.381, 2.0]
+OK   insta360_front: looks forward (+x) (optical z) 0.00 deg
+OK   insta360_front: image down = down (optical y = -z) 0.00 deg
+OK   insta360_front: image right (optical x) 0.00 deg, x = [0.0, -1.0, 0.0]
+OK   insta360_front: at the lens centre (within 2 mm) 0.0 mm, want [0.2221, 0.0, 0.364]
+OK   insta360_back: looks backward (-x) (optical z) 0.00 deg
+OK   insta360_back: image down = down (optical y = -z) 0.00 deg
+OK   insta360_back: image right (optical x) 0.00 deg, x = [0.0, 1.0, 0.0]
+OK   insta360_back: at the lens centre (within 2 mm) 0.0 mm, want [0.1879, 0.0, 0.364]
+OK   livox_frame: upright (mount 'upright': no rotation) 0.00 deg, mount upright
+OK   livox_frame: at the lidar (within 3 cm of the lidar body centre) 1.7 cm
+OK   no [PoseTree] warnings while the sensors run 0 lines
+OK   livox_frame after mount upside_down: turned 180 deg around x rotvec [180.0, 0.0, 0.0] deg
+RESULT: ALL PASSED

@@ -36,6 +36,17 @@ Rates are in **simulation time** (the message time stamps). The images are big (
 **Reliable** QoS (RViz does this with our file), or some images are lost.
 ROS domain: `ROS_DOMAIN_ID` of the terminal that started Isaac Sim (default 0).
 
+**/tf details (fix of 4 Dec 2026).**
+- `world` is the stage world: world -> base_link is the same position as the drone's physics position.
+  Before, it was published relative to `/World`, which is moved -62 m in x in `drone_city.usd`, so /tf was 62 m off.
+- The sensor frames (base_link -> livox_frame, insta360_front, insta360_back) are fixed numbers computed once from
+  the scene (and again when the lidar mount changes). Before, Isaac Sim looked them up as physics bodies every
+  frame, did not find them (they have none) and printed
+  `[PoseTree] target getObjectType eInvalid for .../insta360_back` (and for `/World`, `insta360_front`, the lidar)
+  every frame. The poses themselves were right; now there is no warning.
+- Lenses use the ROS camera frame: z = viewing direction (front +x, back -x), y = down, x = image right.
+- Test: `ROS_DOMAIN_ID=25 ~/isaacsim62/bin/python3 scripts/test_horn_tf.py` (checks all of the above, also the mount change).
+
 ## Where it is and what it weighs
 
 Body axes (base_link): X = nose, Y = left, Z = up. [M] = measured, [E] = estimate.
