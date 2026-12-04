@@ -196,7 +196,8 @@ geo.CreateDoubleSidedAttr(True)
 geo.CreateExtentAttr([Gf.Vec3f(*V.min(0).tolist()), Gf.Vec3f(*V.max(0).tolist())])
 UsdPhysics.CollisionAPI.Apply(geo.GetPrim())
 UsdPhysics.MeshCollisionAPI.Apply(geo.GetPrim()).CreateApproximationAttr("none")   # exact triangles, static
-# colour = emission (the scan already has the real light in it), no shine: the friend's bind_vertex_color_material
+# colour = the scan's vertex colours as the SURFACE colour (diffuse), no shine. Not as emission: the RTX renderer
+# ignores a primvar emission (the hall was drawn black), and the RTX lidar needs a bright surface to get returns.
 mat = UsdShade.Material.Define(st, "/Zal2/Looks/VertexColor")
 rd = UsdShade.Shader.Define(st, "/Zal2/Looks/VertexColor/displayColor")
 rd.CreateIdAttr("UsdPrimvarReader_float3")
@@ -204,9 +205,8 @@ rd.CreateInput("varname", Sdf.ValueTypeNames.Token).Set("displayColor")
 out = rd.CreateOutput("result", Sdf.ValueTypeNames.Float3)
 sf = UsdShade.Shader.Define(st, "/Zal2/Looks/VertexColor/surface")
 sf.CreateIdAttr("UsdPreviewSurface")
-sf.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.0, 0.0, 0.0))
-sf.CreateInput("emissiveColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(out)
-sf.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(1.0)
+sf.CreateInput("diffuseColor", Sdf.ValueTypeNames.Color3f).ConnectToSource(out)
+sf.CreateInput("roughness", Sdf.ValueTypeNames.Float).Set(0.9)
 sf.CreateInput("specularColor", Sdf.ValueTypeNames.Color3f).Set(Gf.Vec3f(0.0, 0.0, 0.0))
 sf.CreateInput("useSpecularWorkflow", Sdf.ValueTypeNames.Int).Set(1)
 mat.CreateSurfaceOutput().ConnectToSource(sf.CreateOutput("surface", Sdf.ValueTypeNames.Token))
@@ -224,15 +224,27 @@ if os.path.exists(scene_path):
     os.remove(scene_path)
 sc = Usd.Stage.CreateNew(scene_path)
 sc.GetRootLayer().subLayerPaths.append(os.path.relpath(paths.SCENE, OUT))
+# Stage settings are NOT taken from a sub-layer: copy them (without them Isaac Sim uses Y up and 1 unit = 1 cm,
+# so gravity pulls the drone sideways at 981 "units"/s2)
+city_layer = Sdf.Layer.FindOrOpen(paths.SCENE)       # keep the layer alive while reading it
+city_info = city_layer.pseudoRoot
+for key in city_info.ListInfoKeys():
+    if key in ("upAxis", "metersPerUnit", "kilogramsPerUnit", "timeCodesPerSecond", "startTimeCode", "endTimeCode"):
+        sc.SetMetadata(key, city_info.GetInfo(key))
 sc.SetDefaultPrim(sc.GetPrimAtPath("/World"))
 sc.OverridePrim("/World/City").SetActive(False)
-UsdGeom.Xform.Define(sc, "/World/Zal2").GetPrim().GetReferences().AddReference("./zal2_mesh.usdc")
+# /World in drone_city.usd is moved (translate -62, 0, 0): undo that, so the hall sits at the world origin,
+# where its points (and the spawn point) are
+W_inv = UsdGeom.XformCache().GetLocalToWorldTransform(city.GetPrimAtPath("/World")).GetInverse()
+hall = UsdGeom.Xform.Define(sc, "/World/Zal2")
+hall.AddTransformOp().Set(W_inv)
+hall.GetPrim().GetReferences().AddReference("./zal2_mesh.usdc")
 new_t = d_t + (spawn - b_w)                       # puts base_link exactly at the spawn point
 sc.OverridePrim("/World/stl_drone").CreateAttribute("xformOp:translate", Sdf.ValueTypeNames.Double3).Set(Gf.Vec3d(*new_t.tolist()))
 light = UsdLux.SphereLight.Define(sc, "/World/RoomLight")
 light.CreateIntensityAttr(30000.0)
 light.CreateRadiusAttr(0.3)
-UsdGeom.Xformable(light).AddTranslateOp().Set(Gf.Vec3d(float(spawn[0]), float(spawn[1]), ceiling_z - floor_z - 0.6))
+UsdGeom.Xformable(light).AddTranslateOp().Set(W_inv.Transform(Gf.Vec3d(float(spawn[0]), float(spawn[1]), ceiling_z - floor_z - 0.6)))
 sc.GetRootLayer().Save()
 
 info = dict(source="zal2_test.las (LAS 26.11.2026 release, Andrey-Arsen/go2-mid360-insta360-mapping, MIT)",

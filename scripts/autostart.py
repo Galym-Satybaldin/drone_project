@@ -31,8 +31,13 @@ import paths
 importlib.reload(paths)
 
 print("[AUTOSTART] project:", paths.PROJECT_ROOT)
-ok = omni.usd.get_context().open_stage(paths.SCENE)
-print("[AUTOSTART] Scene opened:", ok, paths.SCENE)
+try:
+    scene = paths.map_scene()                   # MAP=city (default) or MAP=zal2, see start.sh
+except ValueError as e:
+    print("[AUTOSTART]", e, "-> city")
+    scene = paths.SCENE
+ok = omni.usd.get_context().open_stage(scene)
+print("[AUTOSTART] Scene opened:", ok, scene, f"(MAP={os.environ.get('MAP') or 'city'})")
 
 for name in MODULES:
     path = os.path.join(SCRIPTS, name)

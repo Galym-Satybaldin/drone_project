@@ -58,6 +58,21 @@ def log(*parts):
     return os.path.join(LOGS, *parts)
 
 
+# Maps (start.sh: MAP=city|zal2, default city). Each map is a scene with the drone in it.
+MAPS = {
+    "city": SCENE,                                                                     # 1 x 1 km box city
+    "zal2": os.path.join(PROJECT_ROOT, "assets", "maps", "zal2", "zal2.usda"),        # scanned hall (Mid-360), 11 x 8 m
+}
+
+
+def map_scene(name=None):
+    """Scene file of a map. name None = the MAP environment variable, else "city"."""
+    name = (name or os.environ.get("MAP") or "city").strip().lower()
+    if name not in MAPS:
+        raise ValueError(f"unknown MAP {name!r}: use one of {', '.join(MAPS)}")
+    return MAPS[name]
+
+
 def tmp_scene(tag):
     """Path for a temporary copy of the scene. It sits NEXT TO the scene, so the scene's relative links still work.
     (git ignores these files)"""

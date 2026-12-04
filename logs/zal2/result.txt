@@ -1,0 +1,15 @@
+OK   city is off 
+OK   hall mesh with collider 500000 triangles
+OK   drone ready 
+OK   drone starts at the safe spot [-0.069 -1.236  2.   ]
+== Play: hover in the hall, SENSORS ON
+OK   hover steady in the hall (moved < 0.3 m, height 2 m +- 0.2) drift 0.001 m, height 2.00 m
+OK   no crash Press Play to fly
+OK   lidar 10 Hz (simulation time) {'messages': 109, 'rate_hz': 9.3, 'sim_rate_hz': 10.0, 'stamp_gaps_s': {'0.1': 108}}
+OK   lidar sees the walls: most of the 20,000 rays per scan hit the hall (upright mount) 18952.0
+  scan: 18954 points, range median 2.67 m, 95% 5.27 m, max 6.29 m
+OK   all points inside the hall (range < 12 m) 5.75 m
+  points per scan by mount: {"upright": 18952.0, "tilted": 18267.0, "upside_down": 11398.0}
+== screenshot
+OK   screenshot saved /home/aybergen/drone_project/logs/zal2/screenshot.png
+RESULT: ALL PASSED

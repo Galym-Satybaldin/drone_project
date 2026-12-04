@@ -2,6 +2,8 @@
 # Opens Drone Sim: Isaac Sim 6.2 + the city scene + the drone controls (+ the modules in scripts/autostart.py).
 # If it is already open, asks first, then closes it and opens it again.
 # Paths come from project.cfg (your own values: project.local.cfg).
+# Map:  ./start.sh            -> the city (default)
+#       MAP=zal2 ./start.sh   -> the scanned hall zal2 (assets/maps/zal2, hover only: it is small)
 source "$(dirname "$(readlink -f "$0")")/scripts/config.sh"
 APP="$ISAAC_SIM/bin/isaacsim"
 AUTO="$PROJECT_ROOT/scripts/autostart.py"
@@ -26,4 +28,6 @@ if pgrep -f "$PAT" > /dev/null; then
         exit 1
     fi
 fi
+export MAP="${MAP:-city}"
+case "$MAP" in city|zal2) ;; *) echo "Unknown MAP=$MAP (use city or zal2)"; exit 1 ;; esac
 exec "$APP" --exec "$AUTO"
