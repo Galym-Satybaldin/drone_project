@@ -1,0 +1,7 @@
+{
+ "sensors_on": true,
+ "ros_ok": false,
+ "ros_domain_id": null,
+ "ros_distro": "jazzy",
+ "status": "Horn 0.61 kg. Lidar 10 Hz, lenses 960 px 5 Hz. ROS 2 NOT RUNNING: open Isaac Sim with start.sh"
+}

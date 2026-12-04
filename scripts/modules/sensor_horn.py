@@ -298,8 +298,12 @@ def _horn_main(drone, HORN):
                     from isaacsim.core.utils.extensions import enable_extension
                     self.ros_ok = bool(enable_extension("isaacsim.ros2.bridge"))
                     omni.kit.app.get_app().update()
+                    # the extension can be "enabled" while its ROS 2 libraries failed to load (Isaac Sim started
+                    # without ROS 2 settings, e.g. not via start.sh): then the ROS 2 writers do not exist
+                    rep.writers.get("RtxLidarROS2PublishPointCloudBuffer")
                 except Exception as e:
-                    print("[HORN] ROS 2 bridge could not start, sensors run without ROS 2:", e)
+                    carb.log_error("[HORN] ROS 2 bridge is NOT running, the sensors run WITHOUT ROS 2 (RViz gets nothing). "
+                                   "Close Isaac Sim and open it with ./start.sh (it sets up ROS 2). Reason: " + repr(e))
                     self.ros_ok = False
             ros = HORN["ros2"] and self.ros_ok
             rp = rep.create.render_product(self.lidar_path, [1, 1], name="HornMid360")
@@ -430,7 +434,9 @@ def _horn_main(drone, HORN):
             self.btn.text = "SENSORS: ON (press for OFF)" if self.on else "SENSORS: OFF (press for ON)"
             self.btn.style = {"background_color": 0xFF2E7D32 if self.on else 0xFF444444}
             m = sum(p[1] for p in self.parts())
-            ros = "ROS 2 on" if (self.on and HORN["ros2"] and self.ros_ok) else "ROS 2 off" if self.on else ""
+            dom = os.environ.get("ROS_DOMAIN_ID", "0")
+            ros = (f"ROS 2 on, domain {dom}" if (self.on and HORN["ros2"] and self.ros_ok) else
+                   "ROS 2 NOT RUNNING: open Isaac Sim with start.sh" if (self.on and HORN["ros2"]) else "ROS 2 off" if self.on else "")
             self.status.text = (f"Horn {m:.2f} kg. Lidar 10 Hz, lenses {HORN['camera']['size_px']} px "
                                 f"{HORN['camera']['rate_hz']:g} Hz. {ros}")
 

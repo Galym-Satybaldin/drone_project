@@ -16,11 +16,18 @@ Andrey-Arsen/go2-mid360-insta360-mapping (sensor settings, shapes, ROS 2 names, 
    - **Lidar mount**: upright / tilted (30 deg down) / upside down. You can change it any time.
    - The line under it shows the viewport FPS while the sensors are ON (green = 30 or more).
 3. Press Play and fly as usual.
-4. See the data in RViz (another terminal):
+4. See the data in RViz (another terminal, in the project folder):
    ```bash
-   source /opt/ros/jazzy/setup.bash
-   rviz2 -d rviz/vtol_horn.rviz --ros-args -p use_sim_time:=true
+   scripts/rviz.sh
    ```
+   It is `rviz2 -d rviz/vtol_horn.rviz --ros-args -p use_sim_time:=true` with the same ROS 2 setup and the same
+   `ROS_DOMAIN_ID` as start.sh (both read `ROS_DOMAIN_ID` from `project.cfg`, default 0).
+   The SENSOR HORN window shows `ROS 2 on, domain 0` while the sensors are ON.
+
+   **Always open Isaac Sim with `start.sh` (or the Drone Sim icon, which runs start.sh).** Before 4 Dec 2026 the icon
+   started Isaac Sim without ROS 2 settings: the ROS 2 bridge failed, SENSORS ON switched itself OFF again and RViz
+   showed "No Image". Now start.sh sets up ROS 2 itself. If the bridge still does not run, the sensors run without
+   ROS 2 and the window says `ROS 2 NOT RUNNING: open Isaac Sim with start.sh`.
 
 ## ROS 2 topics (only while SENSORS ON)
 
@@ -34,7 +41,7 @@ Andrey-Arsen/go2-mid360-insta360-mapping (sensor settings, shapes, ROS 2 names, 
 
 Rates are in **simulation time** (the message time stamps). The images are big (2.7 MB): subscribe with
 **Reliable** QoS (RViz does this with our file), or some images are lost.
-ROS domain: `ROS_DOMAIN_ID` of the terminal that started Isaac Sim (default 0).
+ROS domain: `ROS_DOMAIN_ID` from `project.cfg` (default 0; an environment variable wins), the same for start.sh and scripts/rviz.sh.
 
 **/tf details (fix of 4 Dec 2026).**
 - `world` is the stage world: world -> base_link is the same position as the drone's physics position.

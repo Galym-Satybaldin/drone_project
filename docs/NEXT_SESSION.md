@@ -6,7 +6,7 @@ From the checklist in `docs/REPORT_2026-12-04.md`, updated after the merge of 4 
 2. On master (it has everything): `./start.sh`
    - [ ] SENSOR HORN window: press SENSORS ON. FPS line stays green (30+).
    - [ ] Fly HOVER -> TRANSITION -> PLANE -> HOVER with the sensors ON. It should feel like before.
-   - [ ] RViz: `source /opt/ros/jazzy/setup.bash && rviz2 -d rviz/vtol_horn.rviz` shows the lidar points.
+   - [ ] RViz: `scripts/rviz.sh` shows the lidar points and both images (same ROS_DOMAIN_ID as start.sh).
 3. `MAP=zal2 ./start.sh`
    - [ ] The drone hangs in the scanned hall. Press Play: it holds still.
    - [ ] SENSORS ON: RViz shows the walls of the hall.

@@ -4,6 +4,8 @@
 # Paths come from project.cfg (your own values: project.local.cfg).
 # Map:  ./start.sh            -> the city (default)
 #       MAP=zal2 ./start.sh   -> the scanned hall zal2 (assets/maps/zal2, hover only: it is small)
+# ROS 2: sets up ROS 2 Jazzy itself (also when opened from the desktop icon) and publishes the sensor horn
+# topics on ROS_DOMAIN_ID from project.cfg (default 0). RViz with the same domain:  scripts/rviz.sh
 source "$(dirname "$(readlink -f "$0")")/scripts/config.sh"
 APP="$ISAAC_SIM/bin/isaacsim"
 AUTO="$PROJECT_ROOT/scripts/autostart.py"
@@ -15,6 +17,8 @@ if [ ! -x "$APP" ]; then
     exit 1
 fi
 
+ros2_setup
+echo "Drone Sim: ROS 2 $ROS_DISTRO, ROS_DOMAIN_ID=$ROS_DOMAIN_ID (RViz: scripts/rviz.sh)"
 export MAP="${MAP:-city}"
 case "$MAP" in city|zal2) ;; *) echo "Unknown MAP=$MAP (use city or zal2)"; exit 1 ;; esac
 
