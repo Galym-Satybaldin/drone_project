@@ -1,0 +1,10 @@
+{
+ "stopped_off": 119.2,
+ "hover_off": 60.0,
+ "hover_on": 51.6,
+ "label_hover_on": "Viewport: 50 FPS",
+ "mode": "PLANE",
+ "plane_on": 56.1,
+ "label_plane_on": "Viewport: 56 FPS",
+ "plane_off": 60.0
+}
