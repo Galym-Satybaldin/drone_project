@@ -24,3 +24,4 @@ logs/sensor_horn/flight_tests/*/data/isaac_*.out
 # zal2 map: temporary scene copies made by the tests
 assets/maps/*/_*_tmp.usda
 logs/zal2/ros2_*/
+logs/lidar_brake/*_rows.npy

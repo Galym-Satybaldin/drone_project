@@ -778,6 +778,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         def __init__(self, motors, mass, inertia, pusher, servos):
             self.motors, self.m, self.J = motors, mass, inertia
             self.pusher, self.servos = pusher, servos
+            self.limiter = None              # HOVER LIMITER: fn(target speed xy world, st) -> target (DroneSim.set_hover_limiter)
             self.reset()
 
         def reset(self):
@@ -831,6 +832,8 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 if self.hold_xy is not None:
                     target = k["pos"] * (self.hold_xy - p[:2])
                     target *= min(1.0, k["max_speed"] / max(float(np.linalg.norm(target)), 1e-6))
+            if self.limiter is not None:     # e.g. modules/lidar_brake.py: less speed towards an obstacle
+                target = np.asarray(self.limiter(target, st), float)
             # speed command in heading axes: forward speeds up with the pusher, the rest with tilt
             vh, ah, th = to_h(self.v_ref), to_h(self.a_ref), to_h(target)
             push = c["pusher_forward"]
@@ -1714,6 +1717,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             self.swing = 0.0
             self.bottom = 0.0
             self.payloads = {}               # PAYLOADS: name -> mass, xyz, cda, inertia (see add_payload)
+            self.hover_limiter = None        # HOVER LIMITER (see set_hover_limiter)
             self.reset()
 
         # ======================= ПОЛЁТ =======================
@@ -1842,6 +1846,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             v0 = tc["blend_start"] or 0.6 * vs
             if not 0 < v0 < v1:
                 raise ValueError("transition: blend_start must be lower than full_plane_speed")
+            hover.limiter = self.hover_limiter
             self.controllers = {"HOVER": hover, "PLANE": plane,
                                 "TRANSITION": TransitionController(hover, plane, self.motors, self.pusher, self.servos, self.aero,
                                                        m_sum, self.trim, (v0, v1))}
@@ -2043,6 +2048,16 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                                        cda=np.array(np.broadcast_to(np.asarray(drag_area, float), (3,))),
                                        inertia=np.array(inertia, float))
             return self.prepare() if update else True
+
+        def set_hover_limiter(self, fn):
+            """HOVER LIMITER for modules (e.g. modules/lidar_brake.py). fn(target, st) gets the wanted horizontal
+            speed in world axes (m/s, from the joystick or position hold) and the drone state, and returns the speed
+            to use instead (the same or less). None = no limiter. Works at once, also while flying, and stays
+            after prepare(). The hover controller is also used by TRANSITION and MISSION: fn decides where it acts."""
+            self.hover_limiter = fn
+            for c in (getattr(self, "controllers", None) or {}).values():
+                if isinstance(c, HoverController):
+                    c.limiter = fn
 
         def remove_payload(self, name):
             """Takes a payload away again (only while stopped). Returns True if the drone is ready without it."""
