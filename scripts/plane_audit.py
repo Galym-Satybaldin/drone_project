@@ -68,6 +68,7 @@ def run_part(part, src):
         ns = {}
         exec(code, ns)
         up(30)
+        import horn_test_hook; horn_test_hook.load(app, builtins._drone_sim)     # HORN=off|on: sensor horn
         T = Tester(app, builtins._drone_sim, ns["_DRONE_SIM_CONFIG"], np, omni.timeline.get_timeline_interface(), log,
                    contextlib, io)
         for name in PARTS[part]:
@@ -1017,13 +1018,21 @@ def report():
 
 
 def run_all(src):
+    """Runs the parts as separate Isaac Sim processes. AUDIT_PARALLEL = how many at the same time
+    (default: all 4 at once, as before; 2 = less GPU memory, about twice as long)."""
     os.makedirs(DATA, exist_ok=True)
-    procs = {p: subprocess.Popen([ISAAC_PY, os.path.abspath(__file__), "--part", p, src],
-                                 stdout=open(os.path.join(DATA, f"isaac_{p}.out"), "w"), stderr=subprocess.STDOUT)
-             for p in PARTS}
-    for p, pr in procs.items():
-        pr.wait()
-        print(f"part {p}: exit {pr.returncode}; " + open(os.path.join(DATA, f"part_{p}.log")).read().strip().splitlines()[-1])
+    width = max(1, int(os.environ.get("AUDIT_PARALLEL", len(PARTS))))
+    todo, procs = list(PARTS), {}
+    while todo or procs:
+        while todo and len(procs) < width:
+            p = todo.pop(0)
+            procs[p] = subprocess.Popen([ISAAC_PY, os.path.abspath(__file__), "--part", p, src],
+                                        stdout=open(os.path.join(DATA, f"isaac_{p}.out"), "w"), stderr=subprocess.STDOUT)
+        for p, pr in list(procs.items()):
+            if pr.poll() is not None:
+                del procs[p]
+                print(f"part {p}: exit {pr.returncode}; " + open(os.path.join(DATA, f"part_{p}.log")).read().strip().splitlines()[-1])
+        time.sleep(2)
     report()
 
 

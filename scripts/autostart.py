@@ -14,6 +14,7 @@ import omni.usd
 MODULES = [
     "drone.py",                  # the drone itself (owner: A). Always first
     "modules/example.py",        # example module (owner: B). Copy it to start a new one
+    "modules/sensor_horn.py",    # Mid-360 lidar + Insta360 on a mast (mass, drag, SENSORS ON/OFF, ROS 2)
     # "modules/replay.py",
 ]
 # -------------------------------------------------------------------------------------------------

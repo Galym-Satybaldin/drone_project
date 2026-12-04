@@ -1,0 +1,28 @@
+== mission city_loop
+OK   city_loop: route clears the buildings 
+OK   city_loop: START MISSION accepted 
+OK   city_loop: route, waypoints and home drawn in the 3D view 
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)
+  t   64.1 s  phase NAV              at (   36.0,  -110.4,  175.8)
+  t  259.6 s  phase RETURN           at (  106.8,  -420.0,  180.0)
+  t  285.1 s  phase BACK_TRANSITION  at (  -16.0,  -101.9,  179.9)
+  t  289.8 s  phase HOME             at (  -53.3,   -46.7,  179.9)
+  t  306.2 s  phase LAND             at (  -89.0,     5.6,  179.9)
+  t  405.6 s  phase DONE             at (  -88.9,     5.5,    0.2)
+OK   city_loop: flown path (trail) drawn 786 points
+OK   city_loop: panel shows phase, next waypoint, distance and ETA NAV  next WP 5/5  267 m  ETA 43 s
+  406 s of flight in 414 s real time, end phase DONE
+OK   city_loop: mission finished and landed (DONE) MISSION LAND: 0.0 m above home
+OK   city_loop: landed within 3 m of home 0.10 m
+OK   city_loop: every phase seen ['BACK_TRANSITION', 'CLIMB', 'DONE', 'HOME', 'LAND', 'NAV', 'RETURN', 'TAKEOFF', 'TRANSITION']
+OK   city_loop: all waypoints reached 5/5
+OK   city_loop: cross-track on straight parts mean < 3 m, max < 10 m mean 0.30 m, 95% 1.39 m, max 4.66 m
+OK   city_loop: overshoot after a normal corner (up to 100 deg) < 30 m max 20.5 m; every leg (turn deg, 180 = U-turn: overshoot m): 135: 51, 90: 20, 90: 20, 90: 20, 124: 35
+OK   city_loop: altitude on straight parts within 5 m of the target max 0.8 m
+OK   city_loop: never lower than 15 m above a building it flew over closest 31.5 m
+OK   city_loop: no wing stall in plane flight max 0.02
+OK   city_loop: bank never over the 35 deg limit in plane flight max 30.9 deg
+  city_loop: DONE, 406 s, landed 0.10 m from home, cross-track all mean 8.8 / max 92.9 m, straight mean 0.3 / max 4.7 m, corner overshoot max 20.5 m, Q-ASSIST 0.0 s
+RESULT: all passed

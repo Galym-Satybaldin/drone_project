@@ -35,6 +35,7 @@ try:
     assert code.count(x) == 1; code = code.replace(x, "                self.dpy = None\n")
     code = paths.redirect_flight_log(code, TDIR[:-1])
     exec(code, ns); up(60); c = builtins._drone_sim
+    import horn_test_hook; horn_test_hook.load(app, c)       # HORN=off|on: sensor horn (not set = no horn)
     tl = omni.timeline.get_timeline_interface()
     def sec(t): up(int(t * 60))
     def click(txt):

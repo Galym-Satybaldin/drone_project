@@ -33,6 +33,7 @@ try:
     code = paths.redirect_flight_log(code, "/tmp/_mission_rec")
     ns = {}
     exec(code, ns); up(60); c = builtins._drone_sim
+    import horn_test_hook; horn_test_hook.load(app, c)       # HORN=off|on: sensor horn (not set = no horn)
     CFG = ns["_DRONE_SIM_CONFIG"]
     tl = omni.timeline.get_timeline_interface()
     json.dump(c.buildings, open(OUT + "buildings.json", "w"))
