@@ -1,0 +1,50 @@
+{
+ "1_sensors_off": {
+  "fps": 60.0,
+  "frame_ms_mean": 16.7,
+  "frame_ms_p95": 20.2,
+  "frame_ms_max": 24.1
+ },
+ "2_sensors_on": {
+  "fps": 48.0,
+  "frame_ms_mean": 20.8,
+  "frame_ms_p95": 25.7,
+  "frame_ms_max": 28.0
+ },
+ "3_brake_on_press_blocks_ms": 214.4,
+ "3_first_4s_after_press_longest_frame_ms": 347.7,
+ "3_status_after_press": {
+  "dist": null,
+  "vmax": null,
+  "active": false
+ },
+ "4_brake_on_hover_still": {
+  "fps": 47.6,
+  "frame_ms_mean": 21.0,
+  "frame_ms_p95": 26.2,
+  "frame_ms_max": 30.3,
+  "limit_calls_per_s": 47.6,
+  "limit_ms_mean": 0.04,
+  "limit_ms_max": 0.14,
+  "read_scan_calls_per_s": 47.6,
+  "read_scan_ms_mean": 1.136,
+  "read_scan_ms_max": 2.05
+ },
+ "5_brake_on_flying": {
+  "fps": 48.0,
+  "frame_ms_mean": 20.8,
+  "frame_ms_p95": 27.0,
+  "frame_ms_max": 29.1,
+  "limit_calls_per_s": 27.6,
+  "limit_ms_mean": 0.004,
+  "limit_ms_max": 0.02,
+  "read_scan_calls_per_s": 48.1,
+  "read_scan_ms_mean": 1.149,
+  "read_scan_ms_max": 1.97
+ },
+ "5_status": {
+  "dist": "None",
+  "vmax": "None",
+  "active": 0.0
+ }
+}

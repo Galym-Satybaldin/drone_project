@@ -1,8 +1,8 @@
 push towards +x: 1.55 m free from the drone centre (spawn clearance 1.35 m)
 brake ON: moved -0.00 m towards it, max speed 0.00 m/s, end speed 0.00 m/s, crashed False, lidar distance ahead min 1.39 m, braking 100% of the time
-brake OFF: moved 1.92 m towards it, max speed 1.95 m/s, end speed 0.00 m/s, crashed False, lidar distance ahead min nan m, braking 0% of the time
+brake OFF: moved 1.94 m towards it, max speed 1.95 m/s, end speed 0.00 m/s, crashed False, lidar distance ahead min nan m, braking 0% of the time
 OK   brake ON: no crash 
-OK   brake ON: never closer than 2.0 m to the nearest point ahead, ends near 3 m (2.5 .. 3.5 m) or never moved min 1.39 m, end 1.40 m
-OK   brake ON: moves less than with the brake OFF ON -0.00 m, OFF 1.92 m
-OK   brake OFF (to compare): moves towards it (> 0.5 m) or hits 1.92 m, crashed False
+OK   brake ON: never closer than 2.0 m to the nearest point ahead, ends near 3 m (2.5 .. 3.5 m) or never moved min 1.39 m, end 1.39 m
+OK   brake ON: moves less than with the brake OFF ON -0.00 m, OFF 1.94 m
+OK   brake OFF (to compare): moves towards it (> 0.5 m) or hits 1.94 m, crashed False
 RESULT: ALL PASSED

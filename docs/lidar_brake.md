@@ -29,6 +29,14 @@ It only acts in HOVER. In TRANSITION, PLANE and MISSION it does nothing (those f
    If it is deeper inside (it started close to a wall, or the room is small), it only stops: it never pushes the
    drone backwards blindly, because the lidar brake only looks in the direction of motion.
 
+8. It is cheap (fix of 4 Dec 2026, "the window lags with the brake ON"): the point cloud is read only
+   10 times per second (once per new lidar scan), only in HOVER and only while the simulation plays.
+   Each scan is filtered once (drone height only, drone itself removed); each physics step then only does a few
+   numbers: the distance from the last scan minus how far the drone moved since then. The point cloud is searched
+   again only when a new scan arrives or the direction of motion turns by more than 10 deg.
+9. Pressing LIDAR BRAKE ON while the sensors are OFF shows "loading lidar..." at once and starts the sensors
+   one frame later.
+
 `drone.py` got one small hook for this: `drone.set_hover_limiter(fn)` (about 15 lines). Without a limiter
 everything is exactly as before.
 
@@ -48,6 +56,24 @@ Settings: `BRAKE` at the top of `scripts/modules/lidar_brake.py` (margin, brakin
 ~/isaacsim62/bin/python3 scripts/test_lidar_brake.py zal2 +x     # towards a close wall
 ```
 Results and graphs: `logs/lidar_brake/`.
+
+## Speed of the window (real Isaac Sim window, HOVER, `scripts/gui_brake_fps_check.py`)
+
+| | city before fix | city after | zal2 before fix | zal2 after |
+|---|---|---|---|---|
+| SENSORS OFF | 60 FPS (16.7 ms) | 60 FPS (16.7 ms) | 60 FPS (16.7 ms) | 60 FPS (16.7 ms) |
+| SENSORS ON | 48 FPS (20.8 ms) | 51 FPS (19.5 ms) | 52 FPS (19.4 ms) | 52 FPS (19.2 ms) |
+| SENSORS ON + LIDAR BRAKE ON | 48 FPS (21.0 ms) | **52 FPS (19.2 ms)** | 44 FPS (22.8 ms) | **55 FPS (18.1 ms)** |
+| brake reads the point cloud | every frame (about 50 per s), 1.1-2.4 ms each | about 9 per s, 1.0-2.0 ms each | | |
+| brake work per physics step | 0.01-0.23 ms | 0.01-0.02 ms | | |
+| pressing ON with sensors OFF | window blocked 0.21 s, then a 0.35 s frame | button returns at once, "loading lidar...", then one 0.53 s frame (sensor start-up) | | |
+
+The one long frame when the sensors start is the cost of starting the lidar and the 2 cameras (the same as the
+SENSORS ON button); it happens once. Numbers move by 2-3 FPS between runs.
+
+```bash
+source scripts/config.sh && MAP=zal2 "$ISAAC_SIM/bin/isaacsim" --exec scripts/autostart.py --exec scripts/gui_brake_fps_check.py
+```
 
 ## Limits (be honest)
 

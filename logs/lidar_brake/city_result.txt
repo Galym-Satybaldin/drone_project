@@ -1,8 +1,8 @@
 target: Building_44 face 183.0 m from the start along +Y
-brake ON: moved 179.10 m towards it, max speed 4.00 m/s, end speed 0.00 m/s, crashed False, closest gap to the building 2.55 m, lidar distance ahead min 2.55 m, braking 51% of the time
+brake ON: moved 179.07 m towards it, max speed 4.00 m/s, end speed 0.00 m/s, crashed False, closest gap to the building 2.58 m, lidar distance ahead min 2.59 m, braking 51% of the time
 brake OFF: moved 181.76 m towards it, max speed 4.00 m/s, end speed 0.00 m/s, crashed False, closest gap to the building 0.00 m, lidar distance ahead min nan m, braking 0% of the time
 OK   brake ON: no crash 
-OK   brake ON: stops about 3 m before the building (closest gap 2.0 .. 4.5 m) 2.55 m
+OK   brake ON: stops about 3 m before the building (closest gap 2.0 .. 4.5 m) 2.58 m
 OK   brake ON: stopped (speed < 0.3 m/s at the end) 0.00
 OK   brake ON: the lidar saw the building (distance ahead was measured) 
 OK   brake OFF (to compare): gets much closer or hits it closest 0.00 m, crashed False

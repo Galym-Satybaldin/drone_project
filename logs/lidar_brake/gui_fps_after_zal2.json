@@ -1,0 +1,53 @@
+{
+ "1_sensors_off": {
+  "fps": 59.7,
+  "frame_ms_mean": 16.7,
+  "frame_ms_p95": 20.6,
+  "frame_ms_max": 24.9
+ },
+ "2_sensors_on": {
+  "fps": 52.1,
+  "frame_ms_mean": 19.2,
+  "frame_ms_p95": 23.6,
+  "frame_ms_max": 26.1
+ },
+ "3_brake_on_press_blocks_ms": 0.2,
+ "3_label_right_after_press": "loading lidar...",
+ "3_first_4s_after_press_longest_frame_ms": 532.0,
+ "3_status_after_press": {
+  "dist": null,
+  "vmax": null,
+  "active": false
+ },
+ "4_brake_on_hover_still": {
+  "fps": 55.2,
+  "frame_ms_mean": 18.1,
+  "frame_ms_p95": 22.6,
+  "frame_ms_max": 27.7,
+  "limit_calls_per_s": 55.2,
+  "limit_ms_mean": 0.008,
+  "limit_ms_max": 0.01,
+  "read_scan_calls_per_s": 9.3,
+  "read_scan_ms_mean": 1.948,
+  "read_scan_ms_max": 3.14
+ },
+ "4_new_scans_per_s": 9.2,
+ "5_brake_on_flying": {
+  "fps": 55.3,
+  "frame_ms_mean": 18.1,
+  "frame_ms_p95": 22.5,
+  "frame_ms_max": 76.9,
+  "limit_calls_per_s": 55.3,
+  "limit_ms_mean": 0.02,
+  "limit_ms_max": 0.08,
+  "read_scan_calls_per_s": 9.3,
+  "read_scan_ms_mean": 2.044,
+  "read_scan_ms_max": 3.33
+ },
+ "5_new_scans_per_s": 9.2,
+ "5_status": {
+  "dist": 1.39,
+  "vmax": 0.0,
+  "active": 1.0
+ }
+}

@@ -99,7 +99,7 @@ try:
             s = b.status
             rows.append((i / 60.0, *p.tolist(), float(np.linalg.norm(c.vel[:2])), gap(p, R) if gap else np.nan,
                          s.get("dist") if s.get("dist") is not None else np.nan, s.get("vmax") if s.get("vmax") is not None else np.nan,
-                         1.0 if s.get("active") else 0.0, *(s["point"] if s.get("point") is not None else (np.nan,) * 3)))
+                         1.0 if s.get("active") else 0.0, *(s["point"][:2] if s.get("point") is not None else (np.nan,) * 2)))
             if c.ctrl and str(c.ctrl.mode).startswith("CRASHED"):
                 break
         c.set_joy(0, 0); up(120)
@@ -113,7 +113,7 @@ try:
         A, move, crashed = run(on)
         tag = "ON" if on else "OFF"
         out[tag] = (A, move, crashed)
-        np.save(OUT + f"{TAG}_{tag}_rows.npy", A)   # t, x, y, z, speed, gap, dist ahead, vmax, braking, nearest point xyz
+        np.save(OUT + f"{TAG}_{tag}_rows.npy", A)   # t, x, y, z, speed, gap, dist ahead, vmax, braking, nearest point xy
         g = A[:, 5]
         say(f"brake {tag}: moved {np.nanmax(move):.2f} m towards it, max speed {np.nanmax(A[:, 4]):.2f} m/s, "
             f"end speed {A[-1, 4]:.2f} m/s, crashed {crashed}" +
