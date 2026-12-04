@@ -20,3 +20,7 @@ logs/sensor_horn/flight_tests/*/console.log
 logs/sensor_horn/flight_tests/*/*_frames.csv
 logs/sensor_horn/flight_tests/*/data/frames_*.csv
 logs/sensor_horn/flight_tests/*/data/isaac_*.out
+
+# zal2 map: temporary scene copies made by the tests
+assets/maps/*/_*_tmp.usda
+logs/zal2/ros2_*/

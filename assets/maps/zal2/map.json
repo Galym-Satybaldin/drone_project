@@ -1,0 +1,50 @@
+{
+ "source": "zal2_test.las (LAS 26.11.2026 release, Andrey-Arsen/go2-mid360-insta360-mapping, MIT)",
+ "las_points": 6515656,
+ "cloud_points_after_voxel": 5983828,
+ "floor_shift_m": 0.2735,
+ "room_height_m": 3.52,
+ "size_m": [
+  11.29,
+  8.41,
+  3.69
+ ],
+ "bounds_m": [
+  [
+   -7.33,
+   -4.28,
+   -0.14
+  ],
+  [
+   3.96,
+   4.13,
+   3.55
+  ]
+ ],
+ "floor_filled_m2": 25.35,
+ "triangles": 500000,
+ "vertices": 252823,
+ "spawn_base_link_m": [
+  -0.069,
+  -1.236,
+  2.0
+ ],
+ "spawn_heading_deg": 0.0,
+ "spawn_clearance_m": 1.35,
+ "half_wingspan_m": 1.22,
+ "free_run_from_spawn_m": {
+  "+x": 1.55,
+  "-x": 2.7,
+  "+y": 1.65,
+  "-y": 1.55
+ },
+ "mesh_settings": {
+  "voxel": 0.01,
+  "normal_radius": 0.1,
+  "poisson_depth": 10,
+  "keep_dist": 0.05,
+  "taubin": 10,
+  "triangles": 500000
+ },
+ "build_time_s": 124
+}
