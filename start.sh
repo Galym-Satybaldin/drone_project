@@ -15,6 +15,9 @@ if [ ! -x "$APP" ]; then
     exit 1
 fi
 
+export MAP="${MAP:-city}"
+case "$MAP" in city|zal2) ;; *) echo "Unknown MAP=$MAP (use city or zal2)"; exit 1 ;; esac
+
 if pgrep -f "$PAT" > /dev/null; then
     zenity --question --title="Drone Sim" --width=380 --ok-label="Restart" --cancel-label="Cancel" \
         --text="Drone Sim is already open.\n\nRestart it? Unsaved scene changes will be lost.\n\nAfter a crash you can also just press Stop, then Play." || exit 0
@@ -28,6 +31,4 @@ if pgrep -f "$PAT" > /dev/null; then
         exit 1
     fi
 fi
-export MAP="${MAP:-city}"
-case "$MAP" in city|zal2) ;; *) echo "Unknown MAP=$MAP (use city or zal2)"; exit 1 ;; esac
 exec "$APP" --exec "$AUTO"
