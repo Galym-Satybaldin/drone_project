@@ -26,6 +26,10 @@ All flight code is in `scripts/drone.py`. Start everything with `./start.sh` (it
   The line under them shows the phase, next waypoint, distance and ETA.
 - **LAUNCH AT CRUISE SPEED (TEST)**: start in the air at 18 m/s.
 - Page Up / Page Down in plane flight: speed target.
+- **OBSTACLES (unmapped)** window (`modules/obstacles.py`): ON/OFF, NEW SEED, area (mixed / takeoff / route / random),
+  count. Random trees (cones), poles and a tent with collisions. The mission planner does NOT know them.
+  They live on the session layer, so Ctrl+S never saves them into the scene.
+- The panel shows STALL and the angle of attack only in plane flight or above 10 m/s airspeed.
 
 ## Missions (Stage 4.8)
 
@@ -63,6 +67,8 @@ The log has the columns `mission_phase, mission_wp, cross_track_m, wp_dist_m, mi
 | `HORN=off` or `HORN=on` before any test above | the same test with the horn, sensors OFF / ON | as the test |
 | `~/isaacsim62/bin/python3 scripts/test_zal2.py` | zal2 hall: hover with SENSORS ON, lidar sees the walls, screenshot | `logs/zal2/` |
 | `~/isaacsim62/bin/python3 scripts/test_lidar_brake.py city` (or `zal2`, `zal2 +x`) | lidar brake ON vs OFF towards an obstacle | `logs/lidar_brake/` |
+| `~/isaacsim62/bin/python3 scripts/test_panel_fixes.py` | no STALL/AoA in mission takeoff; LIDAR BRAKE ON outside HOVER | `logs/panel_fixes/` |
+| `~/isaacsim62/bin/python3 scripts/eval_missions.py --method baseline --seeds 0-4` then `python3 scripts/eval_missions.py --method baseline --summary` | N missions with random unmapped obstacles, scores (see docs/planning_plan.md) | `logs/eval/<method>/` |
 | `scripts/run_horn_flight_tests.sh` | all flight tests: no horn / OFF / ON (long, 2 processes) | `logs/sensor_horn/flight_tests/` |
 
 ## Mission accuracy (test_missions.py, Stage 4.8)
