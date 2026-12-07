@@ -1,4 +1,4 @@
-# Evaluation: method `baseline`
+# Evaluation: method `baseline`, scenario `easy`
 
 Runs: 10 (survey_south_east), obstacles per run: 12, area: mixed, seeds 0, 1, 2, 3, 4, 5, 6, 7, 8, 9
 
@@ -7,7 +7,7 @@ Runs: 10 (survey_south_east), obstacles per run: 12, area: mixed, seeds 0, 1, 2,
 | success | 10 | 100% |
 | crash | 0 | 0% |
 | aborted | 0 | 0% |
-| touched an obstacle (wing tip clearance <= 0) | 0 | 0% |
+| touched an obstacle (contact, or wing tip clearance <= 0) | 0 | 0% |
 | came closer than 3 m (wing tip) | 1 | 10% |
 
 | metric | mean | std | runs |

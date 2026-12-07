@@ -1,0 +1,10 @@
+sensor horn loaded (sensors OFF), lidar brake loaded (OFF)
+== baseline survey_south_east seed 5: 40 obstacles (tree@disk (94,-97) z0 0 h 27, pole@lowroute (-53,-40) z0 0 h 33, pole@disk (26,-102) z0 0 h 22, tree@lowroute (-35,177) z0 0 h 12, tree@disk (-14,101) z0 0 h 11, tent@lowroute (80,-120) z0 0 h 3, tree@disk (-328,-18) z0 0 h 19, tent@lowroute (-37,142) z0 0 h 4, tree@disk (144,-47) z0 25 h 8, pole@lowroute (-29,277) z0 108 h 26, pole@disk (127,54) z0 0 h 11, pole@lowroute (-26,-34) z0 0 h 10, tent@disk (61,115) z0 0 h 4, tree@lowroute (104,-166) z0 0 h 29, tree@disk (-342,94) z0 0 h 26, tree@lowroute (-14,234) z0 0 h 19, tree@disk (-178,162) z0 0 h 16, tent@lowroute (-69,-10) z0 0 h 5, pole@disk (-56,-254) z0 0 h 37, pole@lowroute (-48,110) z0 0 h 30, tree@disk (-62,-63) z0 0 h 11, tree@lowroute (-40,-50) z0 0 h 25, pole@disk (18,-243) z0 0 h 13, pole@lowroute (-39,169) z0 0 h 37, pole@disk (90,148) z0 0 h 29, tree@lowroute (35,-101) z0 0 h 21, pole@disk (-235,-156) z0 0 h 23, tent@lowroute (-38,224) z0 0 h 3, tent@disk (-165,170) z0 0 h 4, tree@lowroute (-25,-60) z0 0 h 19, tree@disk (136,1) z0 0 h 22, tree@lowroute (-46,177) z0 0 h 21, tree@disk (-143,144) z0 0 h 24, tree@lowroute (-79,-11) z0 0 h 14, tree@disk (-174,-79) z0 0 h 20, pole@lowroute (-40,150) z0 0 h 31, pole@disk (-46,100) z0 0 h 40, tent@lowroute (95,-155) z0 0 h 5, tree@disk (-21,-94) z0 0 h 15, pole@lowroute (12,-73) z0 0 h 38)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 16.9 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 32.1 m
+  t   46.2 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 153.1 m
+  t   64.2 s  phase NAV              at (   45.8,   -98.8,  175.8)  clearance 144.2 m
+  t  175.7 s  phase RETURN           at (   30.1,   149.9,  174.9)  clearance 145.7 m
+  t  181.5 s  phase BACK_TRANSITION  at (  -69.8,   133.8,  175.0)  clearance 141.6 m
+  t  184.5 s  phase HOME             at (  -87.6,    94.4,  174.8)  clearance 141.5 m
+  t  204.9 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 153.5 m
