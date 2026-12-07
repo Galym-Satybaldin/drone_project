@@ -29,13 +29,19 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--method", default="baseline")
 ap.add_argument("--mission", default="survey_south_east")
 ap.add_argument("--seeds", default="0-9", help="e.g. 0-9 or 0,3,7")
-ap.add_argument("--area", default="mixed", help="takeoff | route | random | mixed")
-ap.add_argument("--count", type=int, default=12)
+ap.add_argument("--scenario", default="easy", help="easy (12 obstacles near the pad + under the route, no horn) | "
+                "hard (40 obstacles 5-40 m tall out to 300 m around the pad and along the low routes; every method "
+                "carries the sensor horn, so mass and drag are the same)")
+ap.add_argument("--area", default=None, help="override: takeoff | route | random | mixed | wide")
+ap.add_argument("--count", type=int, default=None, help="override the number of obstacles")
 ap.add_argument("--max-time", type=float, default=700.0, help="s of flight before a run counts as aborted")
 ap.add_argument("--summary", action="store_true", help="only merge the runs into results.csv, summary.md, plots")
 args = ap.parse_args()
+SCEN = {"easy": dict(area="mixed", count=12, horn=False), "hard": dict(area="wide", count=40, horn=True)}[args.scenario]
+args.area = args.area or SCEN["area"]
+args.count = args.count or SCEN["count"]
 
-OUT = os.path.join(paths.log("eval"), args.method) + "/"
+OUT = os.path.join(paths.log("eval"), args.scenario, args.method) + "/"
 RUNS = OUT + "runs/"
 os.makedirs(RUNS, exist_ok=True)
 
@@ -69,7 +75,8 @@ def summary():
     if not runs:
         print("no runs in", RUNS); return
     cols = ["mission", "seed", "area", "count", "outcome", "end_phase", "reason", "flight_time_s", "path_m", "energy_Wh",
-            "energy_lift_Wh", "energy_pusher_Wh", "min_clear_centre_m", "min_clear_tip_m", "touched", "q_assist_events",
+            "energy_lift_Wh", "energy_pusher_Wh", "min_clear_centre_m", "min_clear_tip_m", "touched", "touched_what",
+            "transition_alt", "return_alt", "brake_events", "replans", "q_assist_events",
             "q_assist_s", "protect_events", "overspeed_events", "nearest_obstacle", "real_time_s"]
     with open(OUT + "results.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow(cols)
@@ -85,22 +92,25 @@ def summary():
         v = v[np.isfinite(v)]
         return (float(v.mean()), float(v.std()), len(v)) if len(v) else (float("nan"), float("nan"), 0)
 
-    L = [f"# Evaluation: method `{args.method}`", "",
+    L = [f"# Evaluation: method `{args.method}`, scenario `{args.scenario}`", "",
          f"Runs: {n} ({', '.join(sorted({r['mission'] for r in runs}))}), obstacles per run: "
          f"{', '.join(sorted({str(r['count']) for r in runs}))}, area: {', '.join(sorted({r['area'] for r in runs}))}, "
          f"seeds {', '.join(str(r['seed']) for r in runs)}", "",
          "| result | count | share |", "|---|---|---|"]
     for k, v in oc.items():
         L.append(f"| {k} | {v} | {100 * v / n:.0f}% |")
-    L += [f"| touched an obstacle (wing tip clearance <= 0) | {touched} | {100 * touched / n:.0f}% |",
+    L += [f"| touched an obstacle (contact, or wing tip clearance <= 0) | {touched} | {100 * touched / n:.0f}% |",
           f"| came closer than 3 m (wing tip) | {near} | {100 * near / n:.0f}% |", "",
           "| metric | mean | std | runs |", "|---|---|---|---|"]
-    for key, lab in (("flight_time_s", "flight time, s"), ("path_m", "path length, m"), ("energy_Wh", "energy, Wh"),
+    for key, lab in (("transition_alt", "transition altitude, m"), ("return_alt", "return / hover-home altitude, m"),
+                     ("flight_time_s", "flight time, s"), ("path_m", "path length, m"), ("energy_Wh", "energy, Wh"),
                      ("energy_lift_Wh", "  lift motors, Wh"), ("energy_pusher_Wh", "  pusher, Wh"),
                      ("min_clear_centre_m", "min clearance from centre, m"), ("min_clear_tip_m", "min clearance from wing tip, m"),
                      ("q_assist_events", "Q-ASSIST events"), ("protect_events", "protection events"),
                      ("overspeed_events", "overspeed events")):
-        m, s, k = ms(key)
+        if not any(key in r for r in runs):
+            continue
+        m, s, k = ms(key, lambda r, key=key: key in r)
         L.append(f"| {lab} | {m:.1f} | {s:.1f} | {k} |")
     m, s, k = ms("flight_time_s", lambda r: r["outcome"] == "success")
     m2, s2, _ = ms("energy_Wh", lambda r: r["outcome"] == "success")
@@ -146,7 +156,8 @@ def summary():
                                        color={"tree": "#1b5e20", "pole": "#424242", "tent": "#e65100"}[o["kind"]], alpha=0.5))
         h = runs[0]["home"]
         if zoom:
-            a.set_xlim(h[0] - 40, h[0] + 40); a.set_ylim(h[1] - 40, h[1] + 40)
+            zr = 40 if args.scenario == "easy" else 320
+            a.set_xlim(h[0] - zr, h[0] + zr); a.set_ylim(h[1] - zr, h[1] + zr)
             a.add_patch(plt.Circle(h[:2], ENERGY["wing_tip_m"], fill=False, color="b"))
             a.set_title("zoom on home, top view (blue = wing tips); tracks here are at 175 m, far above")
         else:
@@ -177,13 +188,149 @@ class Baseline:
     name = "baseline"
 
     def start(self, c, mission_path, obstacles):
-        return c.start_mission(mission_path)
+        mc = c.controllers["MISSION"]
+        ok = c.start_mission(mission_path)
+        return ok
 
     def step(self, c, obstacles):
         pass
 
+    def finish(self, c):
+        m = c.controllers["MISSION"].mission or {}
+        return dict(transition_alt=float(m.get("transition_alt", float("nan"))),
+                    return_alt=float(m.get("return_alt", float("nan"))), brake_events=0, replans=0)
 
-METHODS = {"baseline": Baseline}
+
+class PlannerV1:
+    """Transition-aware, energy-aware planner (scripts/planning/planner_v1.py) + lidar near the pad:
+    1. before the flight: plan from the KNOWN map (low transition, plane climb-out / descent loop, R >= 57 m turns);
+    2. vertical climb: the lidar (sensor horn, sensors ON) looks around the pad; the transition / return altitude go
+       up to 10 m above the highest unmapped thing it sees (departure corridor / all around within 70 m);
+    3. hover leg home: LIDAR BRAKE ON (also works in the mission phase HOME). If it brakes for 2 s, climb 10 m
+       (replan: go over it), then go on."""
+    name = "planner_v1"
+    plan_cfg = {}
+
+    def __init__(self):
+        sys.path.insert(0, os.path.join(SCRIPTS, "planning"))
+        import planner_v1
+        self.P = planner_v1
+
+    def start(self, c, mission_path, obstacles):
+        import numpy as np
+        cfg = dict(self.P.PLAN, **self.plan_cfg)
+        m = json.load(open(mission_path))
+        self.home = np.array(c.start_pos, float)
+        self.new, self.info = self.P.plan(m, self.home, c.buildings, cfg)
+        self.cfg = cfg
+        os.makedirs(OUT + "plans", exist_ok=True)
+        self.path = OUT + f"plans/{args.mission}_seed{self.seed}.json"
+        json.dump(self.new, open(self.path, "w"), indent=1)
+        say(f"  plan: transition {self.info['transition_alt']:.0f} m, return {self.info['return_alt']:.0f} m, "
+            f"inserted {self.info['inserted']}, path {self.info['path_m']:.0f} m, warnings {self.info['warnings']}")
+        first = np.array(self.new["waypoints"][0][:2], float)
+        self.u = (first - self.home[:2]) / max(float(np.linalg.norm(first - self.home[:2])), 1e-6)
+        self.top_dep = self.top_all = -1e9
+        self.R_set = False
+        self.t_read, self.brake_t, self.cool, self.replans, self.scans = 0.0, 0.0, 0.0, 0, 0
+        h.set_sensors(True); up(10)                       # the lidar for the climb
+        self.box_lo, self.box_hi = np.array([b[1:4] for b in c.buildings]) - 2.0, np.array([b[4:7] for b in c.buildings]) + 2.0
+        return c.start_mission(self.path)
+
+    def scan(self, c):
+        """World points of the last lidar scan that are NOT the ground, the drone or a known building."""
+        import numpy as np
+        brake.attach()
+        d = brake.annot.get_data() if brake.annot is not None else None
+        p = d.get("data") if isinstance(d, dict) else d
+        if p is None or not len(p) or c.last is None:
+            return None
+        p = np.asarray(p, np.float32).reshape(-1, 3)
+        rr = np.einsum("ij,ij->i", p, p)
+        p = p[(rr > 0.0025) & (rr < 60.0 ** 2)]        # no return = zeros; fake returns at a constant ~66.5 m: trust < 60 m
+        M = brake.M.astype(np.float32)
+        bpts = p @ M[:3, :3] + M[3, :3]
+        lo, hi = np.array(BRAKE["body_box"]).T[0], np.array(BRAKE["body_box"]).T[1]
+        bpts = bpts[~np.all((bpts >= lo) & (bpts <= hi), axis=1)]
+        W = np.asarray(c.last[0], float) + bpts @ np.asarray(c.last[1], float).T
+        W = W[(W[:, 2] > 1.0) & (np.linalg.norm(W - np.asarray(c.last[0], float), axis=1) > 4.0)]   # ground, own parts
+        if len(W):
+            inside = np.zeros(len(W), bool)
+            for lo_, hi_ in zip(self.box_lo, self.box_hi):
+                inside |= np.all((W >= lo_) & (W <= hi_), axis=1)
+            W = W[~inside]
+        self.scans += 1
+        return W
+
+    def step(self, c, obstacles):
+        import numpy as np
+        mc = c.controllers["MISSION"]
+        ph = mc.phase
+        now = n_fr_now[0] / 60.0
+        if ph in ("TAKEOFF", "CLIMB") and now - self.t_read >= 0.1:
+            self.t_read = now
+            W = self.scan(c)
+            if W is not None and len(W):
+                rel = W[:, :2] - self.home[:2]
+                r = np.hypot(rel[:, 0], rel[:, 1])
+                along = rel @ self.u
+                cross = np.abs(rel @ np.array([-self.u[1], self.u[0]]))
+                near = r < 60.0
+                if near.any():
+                    self.top_all = max(self.top_all, float(W[near, 2].max()))
+                dep = (along > -5.0) & (along < self.cfg["transition_len"] + 30.0) & (cross < 15.0 + 1.3)
+                if dep.any():
+                    k = int(np.argmax(np.where(dep, W[:, 2], -1e9)))
+                    if W[k, 2] > self.top_dep:
+                        self.top_dep, self.top_dep_at = float(W[k, 2]), np.round(W[k], 1).tolist()
+                want = max(self.info["transition_alt"], self.top_dep + self.cfg["lidar_margin"])
+                if want > mc.mission["transition_alt"] + 1.0:
+                    say(f"  lidar: something {self.top_dep:.1f} m high in the departure corridor at {self.top_dep_at} "
+                        f"(drone at {np.round(c.last[0], 1).tolist()}) -> transition at {want:.0f} m")
+                    mc.mission["transition_alt"] = want
+        if ph == "TRANSITION" and not self.R_set:
+            self.R_set = True
+            if h.on:
+                h.set_sensors(False)                      # not needed in plane flight (saves render time)
+            want = max(self.info["return_alt"], self.top_all + self.cfg["lidar_margin"])
+            if want > mc.mission["return_alt"] + 0.1:
+                say(f"  lidar: something {self.top_all:.1f} m high near the pad -> return / hover home at {want:.0f} m")
+                mc.mission["return_alt"] = want
+                if "final approach" in self.info["inserted"]:
+                    mc.wps[-1][2] = want
+        if ph == "BACK_TRANSITION" and not brake.on:
+            h.set_sensors(True)
+            brake.set_on(True)
+        if ph == "HOME":
+            dt = 1.0 / 60.0
+            self.brake_t = self.brake_t + dt if brake.status.get("active") else 0.0
+            self.cool = max(self.cool - dt, 0.0)
+            hv = c.controllers["HOVER"]
+            if self.brake_t > 2.0 and self.cool <= 0.0 and hv.hold_z is not None:
+                hv.hold_z = float(c.last[0][2]) + 10.0
+                self.replans += 1
+                self.cool = 5.0
+                say(f"  lidar brake held the hover leg home for 2 s: climb to {hv.hold_z:.0f} m and go on (replan {self.replans})")
+
+    def finish(self, c):
+        rec = dict(transition_alt=float(c.controllers["MISSION"].mission.get("transition_alt", float("nan"))),
+                   return_alt=float(c.controllers["MISSION"].mission.get("return_alt", float("nan"))),
+                   brake_events=int(brake.events), replans=self.replans, lidar_scans=self.scans,
+                   lidar_top_departure=self.top_dep, lidar_top_near_pad=self.top_all, plan=self.info)
+        brake.set_on(False)
+        if h.on:
+            h.set_sensors(False)
+        brake.events = 0
+        return rec
+
+
+class PlannerV1NoPrior(PlannerV1):
+    """planner_v1 WITHOUT the 50 m prior on unmapped clutter: floor 30 m, only the lidar raises it (ablation)."""
+    name = "planner_v1_noprior"
+    plan_cfg = {"clutter_prior": 30.0}
+
+
+METHODS = {"baseline": Baseline, "planner_v1": PlannerV1, "planner_v1_noprior": PlannerV1NoPrior}
 
 try:
     import numpy as np, omni.kit.app, omni.timeline, omni.usd
@@ -201,6 +348,18 @@ try:
     mns = {"__name__": "drone_module", "__file__": path, "paths": paths, "PROJECT_ROOT": paths.PROJECT_ROOT, "drone": c}
     exec(compile(open(path).read(), path, "exec"), mns)
     obst, clear_one = builtins._obstacles, mns["clearance"]
+    h = brake = BRAKE = None
+    if SCEN["horn"] or args.method != "baseline":
+        # the sensor horn (mass + drag, sensors OFF until a method switches them ON) and the lidar brake (OFF)
+        for name in ("modules/sensor_horn.py", "modules/lidar_brake.py"):
+            pth = paths.script(name)
+            ens = {"__name__": "drone_module", "__file__": pth, "paths": paths, "PROJECT_ROOT": paths.PROJECT_ROOT, "drone": c}
+            exec(compile(open(pth).read(), pth, "exec"), ens); up(20)
+            if name.endswith("lidar_brake.py"):
+                BRAKE = ens["BRAKE"]
+        h, brake = builtins._sensor_horn, builtins._lidar_brake
+        say(f"sensor horn loaded (sensors OFF), lidar brake loaded (OFF)")
+    n_fr_now = [0]
     if args.method not in METHODS:
         raise ValueError(f"unknown method {args.method}; known: {list(METHODS)}")
     method = METHODS[args.method]()
@@ -228,7 +387,14 @@ try:
         say(f"== {args.method} {args.mission} seed {seed}: {len(items)} obstacles ("
             + ", ".join(f"{o['kind']}@{o['area']} ({o['x']:.0f},{o['y']:.0f}) z0 {o['z0']:.0f} h {o['h']:.0f}" for o in items) + ")")
         wall = time.time()
+        method.seed = seed
+        c.touched = None
         ok = method.start(c, mpath, obst)
+        # the route / trail drawing (/World/MissionViz) is real geometry for the RTX lidar: hide it (all methods)
+        viz = omni.usd.get_context().get_stage().GetPrimAtPath("/World/MissionViz")
+        if viz:
+            from pxr import UsdGeom
+            UsdGeom.Imageable(viz).MakeInvisible()
         mc = c.controllers["MISSION"]
         home = list(map(float, c.start_pos))
         n_fr, E_lift, E_push, path_len, prev = 0, 0.0, 0.0, 0.0, None
@@ -246,6 +412,7 @@ try:
                     end_reason = f"left MISSION mode ({c.flight_mode})"; break
                 continue
             n_fr += 1
+            n_fr_now[0] = n_fr
             p = np.array(c.last[0], float)
             if prev is not None:
                 path_len += float(np.linalg.norm(p - prev))
@@ -277,6 +444,8 @@ try:
             if n_fr * dt > args.max_time:
                 end_reason = f"time limit {args.max_time:.0f} s in {mc.phase}"; break
         end_phase = mc.phase
+        extra = method.finish(c)
+        touched_what = str(getattr(c, "touched", None) or "")
         outcome = "success" if end_phase == "DONE" else "crash" if end_phase == "CRASHED" else "aborted"
         tip = min_c - ENERGY["wing_tip_m"]
         nearest = ""
@@ -286,13 +455,14 @@ try:
         rec = dict(method=args.method, mission=args.mission, seed=seed, area=args.area, count=args.count, outcome=outcome,
                    end_phase=end_phase, reason=end_reason.replace(",", ";"), flight_time_s=n_fr * dt, path_m=path_len,
                    energy_lift_Wh=E_lift / 3600, energy_pusher_Wh=E_push / 3600, energy_Wh=(E_lift + E_push) / 3600,
-                   min_clear_centre_m=min_c, min_clear_tip_m=tip, touched=bool(tip <= 0.0),
+                   min_clear_centre_m=min_c, min_clear_tip_m=tip, touched=bool(tip <= 0.0 or touched_what),
+                   touched_what=touched_what, **extra,
                    q_assist_events=ev["q"], q_assist_s=ev["q_s"], protect_events=ev["prot"], overspeed_events=ev["over"],
                    nearest_obstacle=nearest, closest_at=min_c_at, home=home, obstacles=items, real_time_s=time.time() - wall)
         json.dump(rec, open(RUNS + f"{args.mission}_seed{seed}.json", "w"), indent=1, default=float)
         with open(RUNS + f"{args.mission}_seed{seed}_track.csv", "w", newline="") as f:
             w = csv.writer(f); w.writerow(("t_s", "x", "y", "z", "clearance_m", "phase")); w.writerows(track)
-        say(f"  -> {outcome} ({end_reason}), {n_fr * dt:.0f} s, path {path_len:.0f} m, energy {(E_lift + E_push) / 3600:.1f} Wh, "
+        say(f"  -> {outcome} ({end_reason}){' TOUCHED ' + touched_what if touched_what else ''}, {n_fr * dt:.0f} s, path {path_len:.0f} m, energy {(E_lift + E_push) / 3600:.1f} Wh, "
             f"min clearance {min_c:.1f} m (tip {tip:.1f} m) at {min_c_at}, Q-ASSIST {ev['q']}, protections {ev['prot']}, "
             f"real time {time.time() - wall:.0f} s")
         tl.stop(); up(20)

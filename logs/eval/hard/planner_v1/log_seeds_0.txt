@@ -1,0 +1,13 @@
+sensor horn loaded (sensors OFF), lidar brake loaded (OFF)
+== planner_v1 survey_south_east seed 0: 40 obstacles (pole@disk (92,-37) z0 0 h 22, pole@lowroute (-71,23) z0 0 h 25, pole@disk (88,168) z0 0 h 23, tree@lowroute (-22,-38) z0 0 h 29, tree@disk (-262,-153) z0 0 h 19, pole@lowroute (17,-73) z0 0 h 38, tree@disk (-62,110) z0 0 h 22, tree@lowroute (15,-89) z0 0 h 9, tree@disk (-3,107) z0 0 h 8, tree@lowroute (-95,37) z0 0 h 26, tree@disk (-93,-54) z0 0 h 29, tree@lowroute (-16,-57) z0 0 h 8, tree@disk (-110,221) z0 0 h 22, pole@lowroute (-97,14) z0 0 h 17, tree@disk (-216,-57) z0 0 h 19, tent@lowroute (99,-151) z0 0 h 4, pole@disk (-179,-234) z0 0 h 27, tree@lowroute (-45,127) z0 0 h 22, tree@disk (-305,-104) z0 0 h 19, pole@lowroute (20,-68) z0 0 h 22, pole@disk (133,-117) z0 107 h 31, pole@lowroute (73,-127) z0 0 h 26, pole@disk (-69,-20) z0 0 h 36, tree@lowroute (-76,19) z0 0 h 23, tree@disk (-252,244) z0 0 h 25, pole@lowroute (-36,171) z0 0 h 9, tent@disk (-110,-161) z0 0 h 4, tree@lowroute (-31,220) z0 0 h 10, tree@disk (-242,72) z0 0 h 11, pole@lowroute (-70,-3) z0 0 h 20, tree@disk (51,-3) z0 0 h 18, pole@lowroute (-61,97) z0 0 h 16, pole@disk (20,-107) z0 0 h 35, pole@lowroute (-85,71) z0 0 h 14, pole@disk (-137,-0) z0 0 h 16, pole@lowroute (76,-132) z0 0 h 12, pole@disk (-267,19) z0 0 h 14, tent@lowroute (41,-97) z0 0 h 5, pole@disk (-154,-34) z0 0 h 33, tent@lowroute (-76,93) z0 0 h 4)
+  plan: transition 50 m, return 60 m, inserted ['climb-out', 'descent loop', 'final approach'], path 4436 m, warnings ['WP 7: 150 deg turn needs 211 m of turn-ahead, legs 400 / 827 m']
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 11.4 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 24.6 m
+  t   14.7 s  phase TRANSITION       at (  -88.9,     5.4,   49.5)  clearance 32.2 m
+  t   32.8 s  phase NAV              at (   79.3,   -20.4,   50.8)  clearance 35.3 m
+  t  265.3 s  phase RETURN           at (  157.4,    12.7,   67.4)  clearance 93.4 m
+  t  272.1 s  phase BACK_TRANSITION  at (   38.6,    30.1,   60.5)  clearance 54.9 m
+  t  276.8 s  phase HOME             at (  -24.5,    18.4,   60.4)  clearance 58.8 m
+  t  293.7 s  phase LAND             at (  -89.1,     5.3,   60.4)  clearance 40.7 m
+  t  333.3 s  phase DONE             at (  -89.0,     5.4,    0.2)  clearance 11.3 m
+  -> success (MISSION LAND: 0.0 m above home), 333 s, path 4720 m, energy 72.9 Wh, min clearance 11.1 m (tip 9.8 m) at ('TAKEOFF', [-89.3, 5.4, 16.8]), Q-ASSIST 0, protections 0, real time 372 s
