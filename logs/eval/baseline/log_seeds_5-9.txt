@@ -1,0 +1,55 @@
+== baseline survey_south_east seed 5: 12 obstacles (tree@takeoff (-71,-5) z0 0 h 22, pole@route (275,-343) z0 0 h 25, pole@takeoff (-82,-1) z0 0 h 18, tree@route (190,-104) z0 0 h 11, tree@takeoff (-83,12) z0 0 h 10, tent@route (221,-240) z0 0 h 3, tree@takeoff (-112,3) z0 0 h 17, tent@route (349,150) z0 0 h 5, tent@takeoff (-86,-15) z0 0 h 4, pole@route (-21,143) z0 0 h 20, pole@takeoff (-72,9) z0 0 h 10, pole@route (252,-355) z0 0 h 9)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 6.9 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 23.8 m
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 153.4 m
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)  clearance 200.7 m
+  t  174.4 s  phase RETURN           at (   30.1,   149.9,  174.9)  clearance 162.6 m
+  t  180.2 s  phase BACK_TRANSITION  at (  -69.7,   133.7,  175.0)  clearance 162.4 m
+  t  184.6 s  phase HOME             at (  -89.1,    77.9,  174.7)  clearance 174.1 m
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 153.9 m
+  t  300.4 s  phase DONE             at (  -88.9,     5.4,    0.2)  clearance 6.7 m
+  -> success (MISSION LAND: 0.0 m above home), 300 s, path 2769 m, energy 111.6 Wh, min clearance 6.7 m (tip 5.4 m) at ('LAND', [-88.9, 5.4, 0.2]), Q-ASSIST 0, protections 0, real time 303 s
+== baseline survey_south_east seed 6: 12 obstacles (pole@takeoff (-84,7) z0 0 h 15, pole@route (101,-349) z0 0 h 20, pole@takeoff (-107,-18) z0 0 h 19, pole@route (328,147) z0 0 h 17, pole@takeoff (-94,4) z0 0 h 24, tent@route (-57,112) z0 0 h 4, pole@takeoff (-94,13) z0 0 h 24, tree@route (-49,-103) z0 0 h 20, tree@takeoff (-111,22) z0 0 h 19, pole@route (-54,-266) z0 0 h 14, tree@takeoff (-111,-14) z0 0 h 12, tent@route (-54,-249) z0 0 h 4)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 5.0 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 16.3 m
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 150.4 m
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)  clearance 175.4 m
+  t  174.4 s  phase RETURN           at (   30.1,   149.9,  174.9)  clearance 193.5 m
+  t  180.2 s  phase BACK_TRANSITION  at (  -68.9,   133.8,  175.0)  clearance 171.9 m
+  t  184.6 s  phase HOME             at (  -88.6,    78.0,  174.7)  clearance 164.4 m
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 150.9 m
+  t  300.4 s  phase DONE             at (  -88.9,     5.4,    0.2)  clearance 5.0 m
+  -> success (MISSION LAND: 0.0 m above home), 300 s, path 2769 m, energy 111.6 Wh, min clearance 4.9 m (tip 3.7 m) at ('LAND', [-88.8, 5.5, 8.8]), Q-ASSIST 0, protections 0, real time 303 s
+== baseline survey_south_east seed 7: 12 obstacles (tree@takeoff (-95,-28) z0 0 h 21, tree@route (150,-353) z0 94 h 15, pole@takeoff (-95,32) z0 0 h 16, tree@route (179,-202) z0 0 h 14, tree@takeoff (-75,21) z0 0 h 16, pole@route (125,-171) z0 0 h 23, tree@takeoff (-87,-9) z0 0 h 12, pole@route (87,-348) z0 0 h 14, tree@takeoff (-79,-1) z0 0 h 19, pole@route (159,-101) z0 0 h 17, tree@takeoff (-112,2) z0 0 h 7, tent@route (44,-93) z0 0 h 4)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 7.3 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 23.1 m
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 155.5 m
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)  clearance 172.6 m
+  t  174.4 s  phase RETURN           at (   30.1,   149.9,  174.9)  clearance 229.8 m
+  t  180.2 s  phase BACK_TRANSITION  at (  -69.4,   133.8,  175.0)  clearance 190.1 m
+  t  184.6 s  phase HOME             at (  -88.9,    77.9,  174.7)  clearance 164.9 m
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 156.1 m
+  t  300.4 s  phase DONE             at (  -88.9,     5.4,    0.2)  clearance 7.1 m
+  -> success (MISSION LAND: 0.0 m above home), 300 s, path 2769 m, energy 111.6 Wh, min clearance 7.1 m (tip 5.8 m) at ('LAND', [-88.9, 5.4, 0.2]), Q-ASSIST 0, protections 0, real time 304 s
+== baseline survey_south_east seed 8: 12 obstacles (pole@takeoff (-98,4) z0 0 h 29, tree@route (141,-99) z0 0 h 14, tree@takeoff (-103,-8) z0 0 h 20, tree@route (-55,-12) z0 0 h 24, tree@takeoff (-86,20) z0 0 h 11, pole@route (64,-121) z0 133 h 16, pole@takeoff (-98,9) z0 0 h 29, pole@route (268,-107) z0 0 h 22, tree@takeoff (-87,14) z0 0 h 9, pole@route (-43,-348) z0 0 h 23, tree@takeoff (-110,1) z0 0 h 14, pole@route (115,147) z0 0 h 15)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 6.5 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 13.5 m
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 145.4 m
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)  clearance 56.3 m
+  t  174.4 s  phase RETURN           at (   30.0,   149.9,  174.9)  clearance 181.3 m
+  t  180.2 s  phase BACK_TRANSITION  at (  -68.9,   133.7,  175.0)  clearance 194.1 m
+  t  184.6 s  phase HOME             at (  -88.4,    77.8,  174.7)  clearance 161.5 m
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 146.0 m
+  t  300.4 s  phase DONE             at (  -89.0,     5.3,    0.2)  clearance 6.3 m
+  -> success (MISSION LAND: 0.0 m above home), 300 s, path 2769 m, energy 111.5 Wh, min clearance 6.3 m (tip 5.0 m) at ('LAND', [-88.9, 5.4, 0.3]), Q-ASSIST 0, protections 0, real time 304 s
+== baseline survey_south_east seed 9: 12 obstacles (tree@takeoff (-83,13) z0 0 h 15, tree@route (59,-122) z0 133 h 13, pole@takeoff (-95,-12) z0 0 h 29, pole@route (347,-3) z0 0 h 23, pole@takeoff (-79,-23) z0 0 h 18, tree@route (294,-92) z0 0 h 15, tree@takeoff (-67,-9) z0 0 h 10, tree@route (-49,-231) z0 0 h 14, pole@takeoff (-97,-22) z0 0 h 12, tree@route (-43,-337) z0 0 h 18, tree@takeoff (-92,38) z0 0 h 19, tree@route (172,-350) z0 0 h 13)
+  t    0.0 s  phase TAKEOFF          at (  -88.9,     5.4,    2.0)  clearance 6.3 m
+  t   10.9 s  phase CLIMB            at (  -88.6,     5.4,   39.5)  clearance 21.0 m
+  t   46.1 s  phase TRANSITION       at (  -88.8,     5.3,  174.5)  clearance 146.7 m
+  t   61.9 s  phase NAV              at (   29.5,   -85.9,  175.8)  clearance 55.2 m
+  t  174.4 s  phase RETURN           at (   30.1,   149.9,  174.9)  clearance 227.7 m
+  t  180.2 s  phase BACK_TRANSITION  at (  -69.4,   133.8,  175.0)  clearance 184.6 m
+  t  184.6 s  phase HOME             at (  -88.9,    77.9,  174.7)  clearance 160.9 m
+  t  203.5 s  phase LAND             at (  -88.7,     5.1,  175.0)  clearance 147.2 m
+  t  300.4 s  phase DONE             at (  -88.9,     5.4,    0.2)  clearance 6.0 m
+  -> success (MISSION LAND: 0.0 m above home), 300 s, path 2769 m, energy 111.6 Wh, min clearance 6.0 m (tip 4.7 m) at ('LAND', [-88.9, 5.4, 0.2]), Q-ASSIST 0, protections 0, real time 305 s

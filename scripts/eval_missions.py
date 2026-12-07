@@ -138,7 +138,7 @@ def summary():
         for r in runs:
             tr = OUT + f"runs/{r['mission']}_seed{r['seed']}_track.csv"
             if os.path.exists(tr):
-                d = np.loadtxt(tr, delimiter=",", skiprows=1)
+                d = np.loadtxt(tr, delimiter=",", skiprows=1, usecols=(0, 1, 2, 3, 4))
                 if d.ndim == 2 and len(d):
                     a.plot(d[:, 1], d[:, 2], lw=0.8, color=colors[r["outcome"]], alpha=0.7)
             for o in r["obstacles"]:
@@ -148,7 +148,7 @@ def summary():
         if zoom:
             a.set_xlim(h[0] - 40, h[0] + 40); a.set_ylim(h[1] - 40, h[1] + 40)
             a.add_patch(plt.Circle(h[:2], ENERGY["wing_tip_m"], fill=False, color="b"))
-            a.set_title("zoom on home (blue = wing tips around home)")
+            a.set_title("zoom on home, top view (blue = wing tips); tracks here are at 175 m, far above")
         else:
             a.set_title("all tracks, unmapped obstacles (green tree, grey pole, orange tent)")
         a.set_aspect("equal"); a.grid(alpha=.3)
