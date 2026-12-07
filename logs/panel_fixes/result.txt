@@ -1,0 +1,12 @@
+OK   START MISSION accepted 
+OK   mission TAKEOFF/CLIMB frames seen 2400 frames (0 above 10 m/s airspeed)
+OK   no STALL text in TAKEOFF/CLIMB below 10 m/s []
+OK   AoA shows '-' in TAKEOFF/CLIMB below 10 m/s []
+mode now PLANE playing True
+brake labels: ['loading lidar... (brake works only in HOVER, now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)', 'sensors ON; brake works only in HOVER (now PLANE)']
+OK   flight mode is PLANE for the brake test PLANE
+OK   brake ON in PLANE: sensors switched ON 
+OK   brake ON in PLANE: not stuck at 'loading lidar...' sensors ON; brake works only in HOVER (now PLANE)
+OK   brake ON in PLANE: says it works in HOVER only, sensors ON sensors ON; brake works only in HOVER (now PLANE)
+OK   old 'no data' status outside HOVER: not stuck at 'loading lidar...' sensors OFF; brake works only in HOVER (now PLANE)
+RESULT: all passed

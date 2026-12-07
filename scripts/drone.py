@@ -294,6 +294,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     PERSP = "/OmniverseKit_Persp"            # обычная свободная камера Isaac Sim
     CFG = _DRONE_SIM_CONFIG
     G = CFG["gravity"]
+    PANEL_WING_SPEED = 10.0          # m/s: below this (and not in plane flight) the panel hides STALL and the angle of attack
     BTN_STICK = 0.5                          # backup buttons = half joystick
     # ---------- настройки камеры
     DIST, HEIGHT, LOOK_UP = 8.0, 3.0, 0.5    # позади; над НИЖНЕЙ точкой дрона; взгляд выше центра
@@ -2366,6 +2367,15 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 for n, x in zip(links, values):
                     st.GetPrimAtPath(f"{DRONE}/Physics/{n}_joint").GetAttribute(name).Set(float(x))
 
+        def wing_flying(self, t):
+            """True when the stall warning and the angle of attack mean something: plane flight (PLANE, or a MISSION
+            plane phase) or airspeed above PANEL_WING_SPEED (10 m/s). In a hover or a vertical climb they are noise."""
+            if self.flight_mode == "PLANE":
+                return True
+            if self.flight_mode == "MISSION" and self.controllers["MISSION"].phase in MissionController.PLANE_PHASES:
+                return True
+            return float(t.get("airspeed") or 0.0) > PANEL_WING_SPEED
+
         def update_panel(self):
             if not self.label:
                 return
@@ -2374,16 +2384,18 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 txt = [f"MODE: {self.flight_mode}   {self.info}", "Altitude -   Speed -", "Roll -   Pitch -   Yaw -",
                        "Airspeed -   Angle of attack -", "Throttle -", "Ailerons -   Elevator -   Rudder -"]
             else:
+                # the wing only matters in plane flight or when fast: no "STALL!" / AoA -89 deg in a vertical climb
+                wing = self.wing_flying(t)
                 txt = [f"MODE: {t['mode']}",
                        f"Altitude {t['alt']:.1f} m" + (f" (target {t['target']:.1f})" if t['target'] is not None
                                                       else f" (climb {t['vz']:+.1f} m/s)") + f"   Speed {t['speed']:.1f} m/s",
                        f"Roll {t['roll']:+.1f}   Pitch {t['pitch']:+.1f}   Yaw {t['yaw']:+.0f} deg",
                        f"Airspeed {t['airspeed']:.1f} m/s" + ("" if t.get("v_dem") is None else f" (target {t['v_dem']:.0f})")
                        + "   AoA "
-                       + ("-" if t['alpha'] is None else f"{t['alpha']:+.1f} deg"),
+                       + ("-" if t['alpha'] is None or not wing else f"{t['alpha']:+.1f} deg"),
                        f"Throttle {100 * t['throttle']:.0f}%   Pusher thrust {t['push']:.1f} N",
                        "Ail L {:+.0f}  R {:+.0f}   Elev {:+.0f}   Rudder {:+.0f} deg".format(*(t['surf'] + 0.0))]
-                if self.flight_mode in ("PLANE", "TRANSITION", "MISSION") and "CRASHED" not in t["mode"]:
+                if wing and "CRASHED" not in t["mode"]:
                     txt[0] += ("   STALL!" if t["stall"] > 0.3 else "   STALL PROTECTION" if t["protect"] else
                                "   OVERSPEED" if t.get("overspeed") else "")
             self.update_rec()

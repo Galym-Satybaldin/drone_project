@@ -163,7 +163,8 @@ def _brake_main(drone, BRAKE):
             """Cheap: only a few numbers per physics step. The point cloud is searched only when a new scan
             arrives (read_scan) or when the wanted direction turns by more than about 10 deg."""
             if not self.on or self.drone.flight_mode != "HOVER":
-                if self.status.get("dist") is not None or self.status.get("active"):
+                # clear everything left from HOVER (also an old "no data": it kept the label at "loading lidar...")
+                if self.status.get("dist") is not None or self.status.get("active") or self.status.get("nodata"):
                     self.status = dict(dist=None, vmax=None, active=False)
                 return target
             fresh = self.P is not None and time.time() - self.t_scan < BRAKE["max_age_s"]
@@ -221,9 +222,14 @@ def _brake_main(drone, BRAKE):
             if self.on and h is not None and not h.on and not self.loading:
                 # the brake needs the lidar. Starting the sensors takes about 0.2-0.4 s: first show
                 # "loading lidar..." (two frames, so the window can draw it), then start them.
-                self.loading = True
-                import asyncio
-                asyncio.ensure_future(self._start_sensors())
+                self.loading, self.t_loading = True, time.time()
+                try:
+                    import asyncio
+                    asyncio.ensure_future(self._start_sensors())
+                except Exception as e:             # no event loop: start them now (else "loading lidar..." forever)
+                    print("[BRAKE] async sensor start not possible, starting now:", e)
+                    self.loading = False
+                    h.set_sensors(True)
             self.update_ui()
 
         async def _start_sensors(self):
@@ -274,12 +280,26 @@ def _brake_main(drone, BRAKE):
             self.btn.text = "LIDAR BRAKE: ON (press for OFF)" if self.on else "LIDAR BRAKE: OFF (press for ON)"
             self.btn.style = {"background_color": 0xFF2E7D32 if self.on else 0xFF444444}
             s = self.status
+            h = self.horn()
+            if self.loading and time.time() - getattr(self, "t_loading", 0.0) > 10.0:    # never hang at "loading lidar..."
+                print("[BRAKE] sensors did not start in 10 s: trying again now")
+                self.loading = False
+                if self.on and h is not None and not h.on:
+                    h.set_sensors(True)
+            mode = self.drone.flight_mode
             if not self.on:
                 txt, col = f"stops {BRAKE['margin_m']:g} m before obstacles (HOVER only)", 0xFFC0C0C0
-            elif self.loading or (s.get("nodata") and self.scans == 0 and (self.horn() is None or not self.horn().on)):
+            elif mode != "HOVER":
+                # outside HOVER the sensors still switch ON; the brake itself waits for HOVER
+                if self.loading:
+                    txt = f"loading lidar... (brake works only in HOVER, now {mode})"
+                elif h is None:
+                    txt = f"no sensor horn loaded; brake works only in HOVER (now {mode})"
+                else:
+                    txt = f"sensors {'ON' if h.on else 'OFF'}; brake works only in HOVER (now {mode})"
+                col = 0xFFC0C0C0
+            elif self.loading or (s.get("nodata") and self.scans == 0 and (h is None or not h.on)):
                 txt, col = "loading lidar...", 0xFF40B0FF
-            elif self.drone.flight_mode != "HOVER":
-                txt, col = f"waiting: works in HOVER only (now {self.drone.flight_mode})", 0xFFC0C0C0
             elif s.get("nodata"):
                 txt, col = "NO LIDAR DATA (press Play; sensors ON?)", 0xFF40B0FF
             elif s.get("dist") is None:
