@@ -11,7 +11,10 @@ Areas:
   route     under the planned mission route (home -> waypoints -> home), up to route_width to each side;
             on the ground or on a roof (an unmapped mast or tree on a roof is the dangerous case for a plane)
   random    anywhere in the city
-  mixed     half takeoff, half route (the default for the evaluation)
+  mixed     half takeoff, half route (the "easy" evaluation scenario, 12 obstacles)
+  wide      HARD scenario (2026-12-08, 40 obstacles): half spread over a disk out to 300 m around the pad, half along
+            the LOW routes (the straight lines from the pad towards waypoint 1 and towards the last waypoint, first
+            300 m), taller: trees 5-30 m, poles 8-40 m. This is where a low / early transition would fly.
 Other code (tests, eval) can use:  builtins._obstacles.place(seed=.., count=.., area=.., mission=..),
   .clear(), .items (list of dicts), .clearance(p) -> distance from a point to the nearest obstacle surface (m).
 """
@@ -34,6 +37,8 @@ OBST = {
     "city_half": 480.0,               # m: random area is +-this around the city centre
     "building_gap": 1.0,              # m: an obstacle is either fully on a roof or this far from walls
     "root": "/World/Obstacles",
+    "wide": {"radius": 300.0, "low_len": 300.0, "width": 15.0,      # HARD scenario (area "wide")
+             "tree_height": (5.0, 30.0), "pole_height": (8.0, 40.0)},
     "layer": "session",               # session (never saved) or root (the scene file's layer: Ctrl+S would save them)
 }
 
@@ -50,6 +55,8 @@ def generate(seed, count, area, home, buildings, route=None, cfg=OBST):
     import numpy as np
     rng = np.random.RandomState(int(seed))
     home = np.asarray(home, float)
+    if area == "wide":                                     # HARD: taller obstacles
+        cfg = dict(cfg, tree_height=cfg["wide"]["tree_height"], pole_height=cfg["wide"]["pole_height"])
     kinds = list(cfg["mix"])
     probs = np.array([cfg["mix"][k] for k in kinds], float); probs /= probs.sum()
 
@@ -70,6 +77,16 @@ def generate(seed, count, area, home, buildings, route=None, cfg=OBST):
         if a == "takeoff":
             ang = rng.uniform(0, 2 * math.pi)
             return None, ang                               # radius chosen once the size is known
+        if a == "disk":                                    # uniform over the disk around the pad
+            ang = rng.uniform(0, 2 * math.pi)
+            rad = math.sqrt(rng.uniform(cfg["pad_clear"] ** 2, cfg["wide"]["radius"] ** 2))
+            return home[:2] + rad * np.array([math.cos(ang), math.sin(ang)]), None
+        if a == "lowroute":                                # near the low departure / arrival lines
+            end = np.array(route[1] if rng.uniform() < 0.5 else route[-2], float)
+            d = end - home[:2]
+            d = d / max(float(np.linalg.norm(d)), 1e-6)
+            P = home[:2] + rng.uniform(0.0, cfg["wide"]["low_len"]) * d
+            return P + rng.uniform(-cfg["wide"]["width"], cfg["wide"]["width"]) * np.array([-d[1], d[0]]), None
         if a == "route":
             seg = np.array(route, float)
             lens = np.hypot(*(seg[1:] - seg[:-1]).T)
@@ -87,10 +104,12 @@ def generate(seed, count, area, home, buildings, route=None, cfg=OBST):
         tries += 1
         if area == "mixed":
             a = "takeoff" if len(out) % 2 == 0 else "route"
+        elif area == "wide":
+            a = "disk" if len(out) % 2 == 0 else "lowroute"
         else:
             a = area
-        if a == "route" and not route:
-            a = "takeoff"
+        if a in ("route", "lowroute") and not route:
+            a = "takeoff" if a == "route" else "disk"
         kind = kinds[rng.choice(len(kinds), p=probs)]
         if kind == "tree":
             h = rng.uniform(*cfg["tree_height"]); r = h * rng.uniform(*cfg["tree_radius_share"])
@@ -166,7 +185,7 @@ def _obst_main(drone, OBST):
     from pxr import Gf, Sdf, Usd, UsdGeom, UsdPhysics
 
     COLORS = {"tree": (0.13, 0.45, 0.15), "pole": (0.55, 0.55, 0.58), "tent": (0.90, 0.45, 0.10)}
-    AREAS = ["mixed", "takeoff", "route", "random"]
+    AREAS = ["mixed", "takeoff", "route", "random", "wide"]
 
     class Obstacles:
         def __init__(self):
@@ -204,7 +223,7 @@ def _obst_main(drone, OBST):
             if count is not None: self.count = int(count)
             if area is not None: self.area = area
             home = np.array(self.drone.start_pos, float)
-            route = self.mission_route(mission) if self.area in ("route", "mixed") else None
+            route = self.mission_route(mission) if self.area in ("route", "mixed", "wide") else None
             self.items = generate(self.seed, self.count, self.area, home, self.drone.buildings or [], route)
             self.build()
             self.on = True

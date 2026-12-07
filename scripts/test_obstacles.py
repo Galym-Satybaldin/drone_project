@@ -80,6 +80,7 @@ try:
         ok(f"layer {layer}: drone moved towards the tent", max(xs) - home[0] > 6.0, f"{max(xs) - home[0]:.2f} m")
         ok(f"layer {layer}: drone did NOT pass through the tent (collision works)", max(xs) < face + 6.0,
            f"max x {max(xs) - home[0]:.1f} m from start")
+        ok(f"layer {layer}: touching the tent counts as a crash (CRASHED)", crashed, str(getattr(c, "touched", None)))
         tl.stop(); up(20)
     crash_test("session")
     crash_test("root")

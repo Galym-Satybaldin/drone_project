@@ -5,7 +5,7 @@ before it. Speed sideways or away from the obstacle is not limited.
 
 Needs: modules/sensor_horn.py (loaded before this file) and drone.set_hover_limiter() in drone.py.
 LIDAR BRAKE window: ON/OFF (OFF at start; ON also switches the horn sensors ON), the nearest obstacle in the
-direction of motion and the speed limit. Only in HOVER (not in TRANSITION, PLANE or MISSION).
+direction of motion and the speed limit. In HOVER and in the MISSION hover leg home (phase HOME). Not in TRANSITION or PLANE.
 
 How "in the direction of motion" is measured (body axes, the drone level or tilted, all in world-aligned axes):
 - the lidar scan is put into base_link axes, points on the drone itself are dropped (a box around the drone);
@@ -30,6 +30,7 @@ BRAKE = {
     "body_box": ((-0.98, 0.68), (-1.27, 1.27), (-0.32, 0.45)),   # [M] drone + horn in base_link axes (x, y, z), + 3 cm
     "max_age_s": 0.5,                  # older lidar data is not used
     "read_every_s": 0.1,               # read the point cloud this often (the Mid-360 makes one full scan per 0.1 s)
+    "mission_phases": ("HOME",),       # 2026-12-08: also active in these MISSION hover phases (the hover leg home)
 }
 
 old = getattr(builtins, "_lidar_brake", None)
@@ -81,6 +82,16 @@ def _brake_main(drone, BRAKE):
                 self.set_on(True)
 
         # ---------------------------------------------------------------- lidar data
+        def works_now(self):
+            """HOVER, or a MISSION hover phase in BRAKE["mission_phases"] (the hover leg home)."""
+            d = self.drone
+            if d.flight_mode == "HOVER":
+                return True
+            if d.flight_mode == "MISSION":
+                mc = (getattr(d, "controllers", None) or {}).get("MISSION")
+                return mc is not None and mc.phase in BRAKE["mission_phases"]
+            return False
+
         def horn(self):
             return getattr(builtins, "_sensor_horn", None)
 
@@ -162,7 +173,7 @@ def _brake_main(drone, BRAKE):
         def limit(self, target, st):
             """Cheap: only a few numbers per physics step. The point cloud is searched only when a new scan
             arrives (read_scan) or when the wanted direction turns by more than about 10 deg."""
-            if not self.on or self.drone.flight_mode != "HOVER":
+            if not self.on or not self.works_now():
                 # clear everything left from HOVER (also an old "no data": it kept the label at "loading lidar...")
                 if self.status.get("dist") is not None or self.status.get("active") or self.status.get("nodata"):
                     self.status = dict(dist=None, vmax=None, active=False)
@@ -251,7 +262,7 @@ def _brake_main(drone, BRAKE):
             if self.on:
                 # read the lidar only when it can matter: brake ON, simulation playing, HOVER, at the scan rate (10 Hz)
                 playing = omni.timeline.get_timeline_interface().is_playing()
-                if playing and self.drone.flight_mode == "HOVER":
+                if playing and self.works_now():
                     self.attach()
                     now = time.time()
                     if self.annot is not None and now - self.t_read >= BRAKE["read_every_s"]:
@@ -286,7 +297,7 @@ def _brake_main(drone, BRAKE):
                 self.loading = False
                 if self.on and h is not None and not h.on:
                     h.set_sensors(True)
-            mode = self.drone.flight_mode
+            mode = self.drone.flight_mode if not self.works_now() else "HOVER"
             if not self.on:
                 txt, col = f"stops {BRAKE['margin_m']:g} m before obstacles (HOVER only)", 0xFFC0C0C0
             elif mode != "HOVER":

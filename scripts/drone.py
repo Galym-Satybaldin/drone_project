@@ -294,6 +294,10 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
     PERSP = "/OmniverseKit_Persp"            # обычная свободная камера Isaac Sim
     CFG = _DRONE_SIM_CONFIG
     G = CFG["gravity"]
+    # TOUCH = CRASH (2026-12-08): PhysX contact reports on every drone body. Any contact counts as a crash, except a
+    # soft "support" contact from below (landing / standing: normal within ~45 deg of vertical, slower than this)
+    CONTACT_SOFT_SPEED = 3.0         # m/s
+    CONTACT_BUMP_SPEED = 1.0         # m/s: slower than this, any contact is a soft bump (resting on the gear), no crash
     PANEL_WING_SPEED = 10.0          # m/s: below this (and not in plane flight) the panel hides STALL and the angle of attack
     BTN_STICK = 0.5                          # backup buttons = half joystick
     # ---------- настройки камеры
@@ -874,7 +878,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
             up = pilot["climb"]
             self.pusher.throttle = 0.0       # tilt_command may turn the pusher on (forward). Surfaces stay in the middle
             self.servos.cmd = np.zeros(4)
-            if R[2, 2] < 0.2:                # more than 78 deg of tilt: motors off
+            if R[2, 2] < 0.2 or st.get("touch"):     # more than 78 deg of tilt, or touched something: motors off
                 self.mode = "CRASHED - press Stop"
                 self.motors.off()
                 return
@@ -1724,6 +1728,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
         # ======================= ПОЛЁТ =======================
         def reset(self):
             self.keys.clear()
+            self.touched = None              # TOUCH = CRASH: what the drone touched (path) in this flight
             self.last = None
             self.vel = np.zeros(3)
             self.tel = None
@@ -1788,6 +1793,7 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                         ses.RemoveProperty(ses.properties[n])
                 self.fit_mass(st, base)
                 self.fit_payloads(st, base)
+                self.setup_contacts(st)
             inv, m_sum, com = M0.GetInverse(), 0.0, np.zeros(3)
             parts = []
             for p in Usd.PrimRange(base):
@@ -2050,6 +2056,53 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                                        inertia=np.array(inertia, float))
             return self.prepare() if update else True
 
+        def setup_contacts(self, st):
+            """TOUCH = CRASH: contact reports on every rigid body of the drone (session layer, never saved)."""
+            try:
+                from pxr import PhysxSchema
+                n = 0
+                with Usd.EditContext(st, st.GetSessionLayer()):
+                    for q in Usd.PrimRange(st.GetPrimAtPath(DRONE)):
+                        if q.HasAPI(UsdPhysics.RigidBodyAPI):
+                            api = PhysxSchema.PhysxContactReportAPI.Apply(q)
+                            api.CreateThresholdAttr().Set(0.0)
+                            n += 1
+                self.contact_ok = n > 0
+            except Exception as e:
+                print("[DRONE] contact reports not available (touching only counts as a crash at a sudden stop):", e)
+                self.contact_ok = False
+
+        def read_contacts(self, p, v):
+            """Path of the thing the drone touches (not a soft landing), or None. Reads this physics step's contacts."""
+            if not getattr(self, "contact_ok", False):
+                return None
+            try:
+                from omni.physx.bindings._physx import ContactEventType
+                heads, data = get_physx_simulation_interface().get_contact_report()
+            except Exception:
+                return None
+            speed = float(np.linalg.norm(v))
+            if speed < CONTACT_BUMP_SPEED:
+                return None
+            for h in heads:
+                if h.type == ContactEventType.CONTACT_LOST:
+                    continue
+                a0 = str(PhysicsSchemaTools.intToSdfPath(h.actor0))
+                a1 = str(PhysicsSchemaTools.intToSdfPath(h.actor1))
+                m0, m1 = a0.startswith(DRONE), a1.startswith(DRONE)
+                if m0 == m1:
+                    continue
+                other = a1 if m0 else a0
+                for k in range(h.contact_data_offset, h.contact_data_offset + h.num_contact_data):
+                    d = data[k]
+                    below = abs(float(d.normal.z)) > 0.7 and float(d.position.z) < p[2]
+                    if below and speed < CONTACT_SOFT_SPEED:
+                        continue                 # landing on the ground / a roof
+                    self.touch_info = (f"normal ({d.normal.x:+.2f}, {d.normal.y:+.2f}, {d.normal.z:+.2f}), "
+                                       f"point z {d.position.z:.2f} (drone {p[2]:.2f})")
+                    return other
+            return None
+
         def set_hover_limiter(self, fn):
             """HOVER LIMITER for modules (e.g. modules/lidar_brake.py). fn(target, st) gets the wanted horizontal
             speed in world axes (m/s, from the joystick or position hold) and the drone state, and returns the speed
@@ -2185,10 +2238,15 @@ def _drone_sim_main(caller_ns, _DRONE_SIM_CONFIG):
                 dR = self.last[1].T @ R
                 om = np.array([dR[2, 1]-dR[1, 2], dR[0, 2]-dR[2, 0], dR[1, 0]-dR[0, 1]]) / (2 * dt)
             hit = float(np.linalg.norm(v - self.vel)) > 4.0              # sudden stop = crash
+            touch = self.read_contacts(p, v)                              # TOUCH = CRASH (contact reports)
+            if touch and not getattr(self, "touched", None):
+                print(f"[DRONE] TOUCH: the drone touched {touch} at {np.round(p, 1).tolist()}, {np.linalg.norm(v):.1f} m/s -> CRASH ({getattr(self, 'touch_info', '')})")
+                self.touched = touch
+            hit = hit or bool(touch)
             self.last, self.vel = (p, R, cw), v
 
             self.read_keys()                 # keys are polled on EVERY physics step
-            self.ctrl.update(dict(p=p, v=v, R=R, om=om, yaw=yaw, hit=hit), self.pilot(yaw), dt)
+            self.ctrl.update(dict(p=p, v=v, R=R, om=om, yaw=yaw, hit=hit, touch=touch), self.pilot(yaw), dt)
             auto = self.controllers.get("TRANSITION")
             if self.ctrl is auto and auto.finished:          # STAGE 3: the transition is over
                 self.flight_mode, self.ctrl = auto.finished, self.controllers[auto.finished]

@@ -6,10 +6,12 @@ OK   other seed = other obstacles
 OK   nothing on the pad (centre clearance >= 2 m) 3.46 m
 OK   mission planner does not know them (buildings, route check unchanged) 
 OK   all three kinds appear {'tree': 33, 'pole': 23, 'tent': 4}
-layer session: max x 11.38 m from the start (tent face at 12 m, back face at 18 m), crashed False
-OK   layer session: drone moved towards the tent 11.38 m
-OK   layer session: drone did NOT pass through the tent (collision works) max x 11.4 m from start
-layer root: max x 11.38 m from the start (tent face at 12 m, back face at 18 m), crashed False
-OK   layer root: drone moved towards the tent 11.38 m
-OK   layer root: drone did NOT pass through the tent (collision works) max x 11.4 m from start
+layer session: max x 11.52 m from the start (tent face at 12 m, back face at 18 m), crashed True
+OK   layer session: drone moved towards the tent 11.52 m
+OK   layer session: drone did NOT pass through the tent (collision works) max x 11.5 m from start
+OK   layer session: touching the tent counts as a crash (CRASHED) /World/Obstacles/Tent_00
+layer root: max x 11.72 m from the start (tent face at 12 m, back face at 18 m), crashed True
+OK   layer root: drone moved towards the tent 11.72 m
+OK   layer root: drone did NOT pass through the tent (collision works) max x 11.7 m from start
+OK   layer root: touching the tent counts as a crash (CRASHED) /World/Obstacles/Tent_00
 RESULT: all passed
