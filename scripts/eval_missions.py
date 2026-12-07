@@ -36,6 +36,7 @@ ap.add_argument("--area", default=None, help="override: takeoff | route | random
 ap.add_argument("--count", type=int, default=None, help="override the number of obstacles")
 ap.add_argument("--max-time", type=float, default=700.0, help="s of flight before a run counts as aborted")
 ap.add_argument("--summary", action="store_true", help="only merge the runs into results.csv, summary.md, plots")
+ap.add_argument("--compare", action="store_true", help="table + plot of every method of this scenario (plain python)")
 args = ap.parse_args()
 SCEN = {"easy": dict(area="mixed", count=12, horn=False), "hard": dict(area="wide", count=40, horn=True)}[args.scenario]
 args.area = args.area or SCEN["area"]
@@ -167,6 +168,60 @@ def summary():
     print("written:", OUT + "results.csv", OUT + "summary.md", OUT + "summary.png", OUT + "map.png")
 
 
+def compare():
+    """logs/eval/<scenario>/compare.md + compare.png: every method side by side (same seeds only)."""
+    import numpy as np
+    import matplotlib; matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    base = os.path.join(paths.log("eval"), args.scenario)
+    meths = sorted(d for d in os.listdir(base) if glob.glob(os.path.join(base, d, "runs", "*.json")))
+    order = [m for m in ("baseline", "planner_v1", "planner_v1_noprior") if m in meths] + [m for m in meths if m not in
+             ("baseline", "planner_v1", "planner_v1_noprior")]
+    R = {m: {r["seed"]: r for r in (json.load(open(f)) for f in glob.glob(os.path.join(base, m, "runs", "*.json")))} for m in order}
+    seeds = sorted(set.intersection(*[set(v) for v in R.values()])) if R else []
+    L = [f"# Scenario `{args.scenario}`: methods compared on the same seeds ({', '.join(map(str, seeds))})", "",
+         "| method | runs | success | crash | aborted | touched | energy Wh | lift Wh | pusher Wh | time s | path m | "
+         "min clearance (tip) m | transition alt m | return alt m |", "|" + "---|" * 14]
+    def ms(v):
+        v = np.array(v, float); v = v[np.isfinite(v)]
+        return f"{v.mean():.1f} +- {v.std():.1f}" if len(v) else "-"
+    for m in order:
+        rs = [R[m][k] for k in seeds]
+        n = len(rs)
+        cnt = lambda k: sum(r["outcome"] == k for r in rs)
+        L.append(f"| {m} | {n} | {cnt('success')} ({100 * cnt('success') / max(n, 1):.0f}%) | {cnt('crash')} | {cnt('aborted')} | "
+                 f"{sum(bool(r['touched']) for r in rs)} | {ms([r['energy_Wh'] for r in rs])} | "
+                 f"{ms([r['energy_lift_Wh'] for r in rs])} | {ms([r['energy_pusher_Wh'] for r in rs])} | "
+                 f"{ms([r['flight_time_s'] for r in rs])} | {ms([r['path_m'] for r in rs])} | "
+                 f"{ms([r['min_clear_tip_m'] for r in rs])} (min {min(r['min_clear_tip_m'] for r in rs):.1f}) | "
+                 f"{ms([r.get('transition_alt', float('nan')) for r in rs])} | {ms([r.get('return_alt', float('nan')) for r in rs])} |")
+    L += ["", "Per seed (outcome, energy Wh, min clearance at the wing tip m):", "",
+          "| seed | " + " | ".join(order) + " |", "|" + "---|" * (len(order) + 1)]
+    for k in seeds:
+        L.append(f"| {k} | " + " | ".join(f"{R[m][k]['outcome']}{' TOUCH' if R[m][k]['touched'] else ''}, "
+                                          f"{R[m][k]['energy_Wh']:.0f}, {R[m][k]['min_clear_tip_m']:.1f}" for m in order) + " |")
+    open(os.path.join(base, "compare.md"), "w").write("\n".join(L) + "\n")
+    print("\n".join(L))
+    fig, ax = plt.subplots(1, 3, figsize=(16, 4.5))
+    cols = ["#1f77b4", "#2ca02c", "#d62728", "#9467bd"]
+    w = 0.8 / max(len(order), 1)
+    for i, m in enumerate(order):
+        x = np.arange(len(seeds)) + i * w
+        ax[0].bar(x, [R[m][k]["energy_Wh"] for k in seeds], w, label=m, color=cols[i % 4])
+        ax[1].bar(x, [R[m][k]["flight_time_s"] for k in seeds], w, color=cols[i % 4])
+        ax[2].bar(x, [R[m][k]["min_clear_tip_m"] for k in seeds], w, color=cols[i % 4],
+                  edgecolor=["k" if R[m][k]["outcome"] != "success" else cols[i % 4] for k in seeds], lw=2)
+    for a, t in zip(ax, ("energy, Wh", "flight time, s", "min clearance (wing tip), m (black edge = not success)")):
+        a.set_title(t); a.set_xticks(np.arange(len(seeds)) + 0.4 - w / 2); a.set_xticklabels(seeds); a.set_xlabel("seed")
+        a.grid(alpha=.3, axis="y")
+    ax[2].axhline(0, color="k", lw=1)
+    ax[0].legend()
+    fig.suptitle(f"scenario {args.scenario}"); fig.tight_layout(); fig.savefig(os.path.join(base, "compare.png"), dpi=90)
+    print("written:", os.path.join(base, "compare.md"), os.path.join(base, "compare.png"))
+
+
+if args.compare:
+    compare(); sys.exit(0)
 if args.summary:
     summary(); sys.exit(0)
 

@@ -131,3 +131,27 @@ The route becomes a list of typed segments instead of waypoints only:
 
 Scenarios: obstacles `takeoff`, `route`, `mixed`; also a "low transition corridor" scenario where obstacles are put
 around the pad out to ~300 m, where an early transition would fly.
+
+## 6. Status 2026-12-08: planner_v1 (what is built)
+
+Code: `scripts/planning/planner_v1.py` (pure python: `python3 scripts/planning/planner_v1.py` prints the plans) and the
+methods `planner_v1` / `planner_v1_noprior` in `scripts/eval_missions.py`.
+
+1. **Hover only as high as needed.** Transition altitude = the highest of: 30 m, the clutter prior (50 m, see 4.),
+   the known buildings in the transition corridor (straight 170 m, 15 m to the side), and what the lidar sees
+   (step 5).
+2. **Plane climb-out.** If the plane cannot climb to waypoint 1 on the direct line (gradient <= 0.12 = 2.2 m/s,
+   20 m to the side of buildings, 60 m around a corner), a climb-out waypoint is added. 36 headings are tried; the cost
+   is path length + 45 m per metre of hover height (hover ~800 J/m, plane ~17 J/m).
+3. **Plane descent loop.** The same at the end: a descent-loop waypoint (if needed) and a final-approach waypoint
+   200-250 m from home at the return altitude, so the back-transition and the hover leg home are low and straight.
+4. **Clutter prior (an assumption).** Plane flight never goes below 50 m where the lidar has not looked
+   (trees / poles / masts are assumed lower than ~45 m). `planner_v1_noprior` drops this to 30 m (ablation).
+5. **Lidar in the vertical climb.** The sensor horn lidar looks around the pad while climbing (up to 60 m away).
+   Transition altitude >= highest unmapped thing in the departure corridor + 10 m; return / hover-home altitude >=
+   highest thing near the pad + 10 m.
+6. **Lidar brake in the hover leg home** (mission phase HOME). If it brakes for 2 s, climb 10 m and go on.
+7. **Plane turns** with R = 57 m: turn-ahead room is checked at every corner (warnings in the plan).
+
+Not done yet: real Dubins paths (now: L1 + turn-ahead between waypoints, only checked), lidar replanning in plane
+flight, choosing the transition heading from the lidar, the RL hover policy.
